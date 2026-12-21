@@ -9,10 +9,12 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.view.KeyEvent
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -23,6 +25,7 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 
 class MainActivity : AppCompatActivity() {
@@ -52,6 +55,104 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
         startSafetyService()
+        syncNotificationStateToWeb()
+    }
+
+    private val notifPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            startSafetyService()
+            Toast.makeText(
+                this,
+                "အသိပေးချက် ဖွင့်ပြီးပါပြီ / Notifications Enabled",
+                Toast.LENGTH_SHORT
+            ).show()
+        } else {
+            openAndroidNotificationSettings()
+        }
+        syncNotificationStateToWeb()
+    }
+
+    inner class NativeBridge {
+        @JavascriptInterface
+        fun isNativeApp(): Boolean = true
+
+        @JavascriptInterface
+        fun getNotificationStatus(): String = computeNativeNotificationStatus()
+
+        @JavascriptInterface
+        fun requestNotificationPermission(): String {
+            val current = computeNativeNotificationStatus()
+            if (current == "granted") {
+                mainHandler.post {
+                    startSafetyService()
+                    Toast.makeText(
+                        this@MainActivity,
+                        "အသိပေးချက် ဖွင့်ထားပြီးဖြစ်ပါသည် / Notifications Enabled",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    syncNotificationStateToWeb()
+                }
+                return "granted"
+            }
+
+            mainHandler.post {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    val granted = ContextCompat.checkSelfPermission(
+                        this@MainActivity,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (!granted) {
+                        notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        return@post
+                    }
+                }
+                openAndroidNotificationSettings()
+            }
+            return current
+        }
+    }
+
+    private fun computeNativeNotificationStatus(): String {
+        val enabledInSystem = NotificationManagerCompat.from(this).areNotificationsEnabled()
+        if (!enabledInSystem) return "denied"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            return if (granted) "granted" else "default"
+        }
+        return "granted"
+    }
+
+    private fun openAndroidNotificationSettings() {
+        try {
+            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+            val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.fromParts("package", packageName, null)
+            }
+            startActivity(fallback)
+        }
+    }
+
+    private fun syncNotificationStateToWeb() {
+        val status = computeNativeNotificationStatus()
+        mainHandler.post {
+            try {
+                webView.evaluateJavascript(
+                    "if (window.__nearlyNativePermUpdated) window.__nearlyNativePermUpdated('$status');",
+                    null
+                )
+            } catch (_: Exception) {
+                // Ignore if WebView is not ready yet
+            }
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -79,6 +180,8 @@ class MainActivity : AppCompatActivity() {
             displayZoomControls = false
         }
 
+        webView.addJavascriptInterface(NativeBridge(), "NearlyNative")
+
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url.toString()
@@ -92,6 +195,7 @@ class MainActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 progressBar.visibility = View.GONE
                 CookieManager.getInstance().flush()
+                syncNotificationStateToWeb()
             }
         }
 
@@ -122,10 +226,14 @@ class MainActivity : AppCompatActivity() {
         loadInitialUrl(intent)
     }
 
+    override fun onResume() {
+        super.onResume()
+        syncNotificationStateToWeb()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        // Silence alarm when user opens app from SOS notification
         startService(Intent(this, NearlySafetyService::class.java).apply {
             action = NearlySafetyService.ACTION_SILENCE_ALARM
         })
@@ -161,6 +269,7 @@ class MainActivity : AppCompatActivity() {
             permissionLauncher.launch(needed.toTypedArray())
         } else {
             startSafetyService()
+            syncNotificationStateToWeb()
         }
     }
 
@@ -173,7 +282,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // Hold physical Volume Up for 1.5s while app is open -> triggers Emergency SOS
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (keyCode == KeyEvent.KEYCODE_VOLUME_UP) {
             if (event?.repeatCount == 0) {

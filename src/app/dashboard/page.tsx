@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Bell,
@@ -17,7 +17,10 @@ import { useApp } from "@/components/AppProvider";
 import { HoldSosButton } from "@/components/HoldSosButton";
 import { LocationStatusBadge } from "@/components/LocationStatusBadge";
 import { formatLocalAndUtc } from "@/lib/i18n";
-import { requestBrowserNotificationPermission } from "@/lib/alarm";
+import {
+  getNotificationPermissionStatus,
+  requestBrowserNotificationPermission,
+} from "@/lib/alarm";
 
 export default function DashboardPage() {
   const {
@@ -37,11 +40,20 @@ export default function DashboardPage() {
 
   const [togglingShare, setTogglingShare] = useState(false);
   const [sosFeedback, setSosFeedback] = useState<string | null>(null);
-  const [notifPerm, setNotifPerm] = useState<string>(() =>
-    typeof window !== "undefined" && "Notification" in window
-      ? Notification.permission
-      : "default"
-  );
+  const [notifPerm, setNotifPerm] = useState<string>("default");
+
+  useEffect(() => {
+    setNotifPerm(getNotificationPermissionStatus());
+    const win = window as unknown as {
+      __nearlyNativePermUpdated?: (status: string) => void;
+    };
+    win.__nearlyNativePermUpdated = (status: string) => {
+      setNotifPerm(status);
+    };
+    return () => {
+      delete win.__nearlyNativePermUpdated;
+    };
+  }, []);
 
   const activeConnections = connections.filter((c) => c.connection_status === "active");
   const pendingCount = connections.filter((c) => c.connection_status === "pending").length;
@@ -276,7 +288,9 @@ export default function DashboardPage() {
                   {t.dashboard.notifStatus}
                 </span>
                 {notifPerm === "granted" ? (
-                  <span className="font-bold text-emerald-700">Granted</span>
+                  <span className="font-bold text-emerald-700">
+                    {language === "my" ? "ဖွင့်ပြီး" : "Granted"}
+                  </span>
                 ) : (
                   <button
                     type="button"

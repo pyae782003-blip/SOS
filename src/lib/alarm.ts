@@ -74,8 +74,41 @@ class EmergencyAlarmController {
 
 export const emergencyAlarm = new EmergencyAlarmController();
 
+interface NearlyNativeBridge {
+  isNativeApp?: () => boolean;
+  getNotificationStatus?: () => string;
+  requestNotificationPermission?: () => string;
+}
+
+function getNativeBridge(): NearlyNativeBridge | null {
+  if (typeof window === "undefined") return null;
+  const bridge = (window as unknown as { NearlyNative?: NearlyNativeBridge }).NearlyNative;
+  return bridge ?? null;
+}
+
+export function getNotificationPermissionStatus(): NotificationPermission {
+  if (typeof window === "undefined") return "default";
+  const native = getNativeBridge();
+  if (native?.getNotificationStatus) {
+    const status = native.getNotificationStatus();
+    if (status === "granted" || status === "denied" || status === "default") {
+      return status;
+    }
+  }
+  if ("Notification" in window) {
+    return Notification.permission;
+  }
+  return "default";
+}
+
 export async function requestBrowserNotificationPermission(): Promise<NotificationPermission> {
-  if (typeof window === "undefined" || !("Notification" in window)) {
+  if (typeof window === "undefined") return "denied";
+  const native = getNativeBridge();
+  if (native?.requestNotificationPermission) {
+    const res = native.requestNotificationPermission();
+    return res === "granted" ? "granted" : res === "denied" ? "denied" : "default";
+  }
+  if (!("Notification" in window)) {
     return "denied";
   }
   if (Notification.permission === "granted") return "granted";
