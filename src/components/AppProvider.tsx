@@ -81,6 +81,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const [incomingAlarmEvent, setIncomingAlarmEvent] = useState<EmergencyEventView | null>(null);
   const [alarmPlaying, setAlarmPlaying] = useState(false);
+  const [volumeSosProgress, setVolumeSosProgress] = useState<number>(0);
   const seenAlarmIdsRef = useRef<Set<string>>(new Set());
   const langRef = useRef<Language>("en");
   const userRef = useRef<PublicUser | null>(null);
@@ -439,6 +440,62 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const t = dictionaries[language];
 
+  // Hold Volume-Up button (1.5s) to trigger Emergency SOS on supported browsers while site is open
+  useEffect(() => {
+    if (!user || typeof window === "undefined") return;
+
+    const HOLD_MS = 1500;
+    let holdStart: number | null = null;
+    let timerId: ReturnType<typeof setInterval> | null = null;
+    let fired = false;
+
+    const reset = () => {
+      holdStart = null;
+      fired = false;
+      if (timerId) {
+        clearInterval(timerId);
+        timerId = null;
+      }
+      setVolumeSosProgress(0);
+    };
+
+    const isVolumeUpKey = (e: KeyboardEvent) =>
+      e.key === "AudioVolumeUp" || e.key === "VolumeUp" || e.code === "AudioVolumeUp";
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!isVolumeUpKey(e)) return;
+      if (holdStart === null) {
+        holdStart = Date.now();
+        fired = false;
+        timerId = setInterval(() => {
+          if (holdStart === null) return;
+          const pct = Math.min(100, Math.round(((Date.now() - holdStart) / HOLD_MS) * 100));
+          setVolumeSosProgress(pct);
+          if (pct >= 100 && !fired) {
+            fired = true;
+            reset();
+            triggerSos("Volume-Up button SOS");
+          }
+        }, 80);
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (!isVolumeUpKey(e)) return;
+      reset();
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", reset);
+    return () => {
+      reset();
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", reset);
+    };
+  }, [user, triggerSos]);
+
   return (
     <AppContext.Provider
       value={{
@@ -472,6 +529,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }}
     >
       {children}
+      {volumeSosProgress > 0 && (
+        <div
+          className="fixed bottom-20 left-1/2 z-[95] -translate-x-1/2 rounded-2xl border-2 border-rose-400 bg-rose-600 px-5 py-3 text-center text-xs font-extrabold text-white shadow-2xl"
+          role="status"
+        >
+          {language === "my"
+            ? `အသံမြှင့်ခလုတ် SOS ပို့နေသည်... ${volumeSosProgress}%`
+            : `Volume-Up SOS holding... ${volumeSosProgress}%`}
+        </div>
+      )}
     </AppContext.Provider>
   );
 }

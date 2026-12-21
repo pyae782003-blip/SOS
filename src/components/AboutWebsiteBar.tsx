@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, ChevronUp, Info, ShieldCheck, Smartphone, Sparkles } from "lucide-react";
+import { ChevronDown, ChevronUp, Info, ShieldCheck, Volume2, Sparkles } from "lucide-react";
 import { useApp } from "./AppProvider";
 
 export function AboutWebsiteBar({ defaultOpen = false }: { defaultOpen?: boolean }) {
@@ -24,8 +24,8 @@ export function AboutWebsiteBar({ defaultOpen = false }: { defaultOpen?: boolean
           </span>
           <p className="text-xs font-bold text-teal-950 sm:text-sm">
             {isMy
-              ? "NEARLY ဝဘ်ဆိုက်အကြောင်း (100% အခမဲ့) • ဖုန်းစခရင်ပိတ်ထားချိန်လည်း အသုံးပြုနိုင်ပါသည်"
-              : "About NEARLY (100% Free) • Works even when your phone screen is locked/off"}
+              ? "NEARLY ဝဘ်ဆိုက်အကြောင်း (100% အခမဲ့) • Install မလိုဘဲ Browser မှ တိုက်ရိုက်သုံးနိုင်ပြီး အသံမြှင့်ခလုတ် SOS ပါဝင်ပါသည်"
+              : "About NEARLY (100% Free) • Use directly in your browser without installing + Volume-Up SOS support"}
           </p>
         </div>
         <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-teal-800 border border-teal-200">
@@ -49,20 +49,20 @@ export function AboutWebsiteBar({ defaultOpen = false }: { defaultOpen?: boolean
             </div>
             <p className="leading-relaxed">
               {isMy
-                ? "NEARLY သည် မိသားစု၊ ချစ်သူနှင့် ယုံကြည်ရသူများကြား နိုင်ငံခြားရောက်နေလည်း တည်နေရာကို ကမ္ဘာ့မြေပုံပေါ်တွင် တိုက်ရိုက်ကြည့်ရှုနိုင်ပြီး အရေးပေါ် SOS အချက်ပေးနိုင်သော 100% အခမဲ့ လုံခြုံရေးပလက်ဖောင်းဖြစ်ပါသည်။"
-                : "NEARLY is a 100% free global personal safety platform for consent-based live GPS sharing and instant Emergency SOS alerts across countries."}
+                ? "NEARLY သည် App Install သို့မဟုတ် Add to Home Screen လုပ်စရာမလိုဘဲ ဝဘ်ဆိုက်ထဲတွင် တစ်ကြိမ်ချိတ်ဆက်ထားရုံဖြင့် မိသားစုနှင့် ချစ်ခင်ရသူများကြား တည်နေရာကြည့်ရှုခြင်းနှင့် အရေးပေါ် SOS ပေးပို့နိုင်သော 100% အခမဲ့ လုံခြုံရေးပလက်ဖောင်းဖြစ်ပါသည်။"
+                : "NEARLY is a 100% free personal safety platform that works directly in your browser without installing anything—just pair once on the website to share live locations and send Emergency SOS alerts."}
             </p>
           </div>
 
-          <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 p-3.5 space-y-1.5">
-            <div className="flex items-center gap-1.5 font-extrabold text-emerald-900">
-              <Smartphone className="h-4 w-4 text-emerald-700" />
-              {isMy ? "ဖုန်းပိတ်ထားချိန် သုံးနိုင်ပုံ" : "Using When Phone Screen Is Off"}
+          <div className="rounded-xl border border-rose-100 bg-rose-50/50 p-3.5 space-y-1.5">
+            <div className="flex items-center gap-1.5 font-extrabold text-rose-900">
+              <Volume2 className="h-4 w-4 text-rose-600" />
+              {isMy ? "အသံမြှင့်ခလုတ် (Volume Up) SOS" : "Volume-Up Button SOS"}
             </div>
             <p className="leading-relaxed">
               {isMy
-                ? "ဝဘ်ဆိုက်ကို ဖုန်း Home Screen ပေါ်သို့ Add to Home Screen (Install) လုပ်ပြီး Notifications ခွင့်ပြုချက်ဖွင့်ထားပါက ဖုန်းစခရင်ပိတ်ထားချိန် (Screen Locked) သို့မဟုတ် Browser ပိတ်ထားချိန်တွင်လည်း အင်တာနက်ရှိနေသရွေ့ အရေးပေါ်သတိပေးချက်များ လက်ခံရရှိနိုင်ပါသည်။ (ဖုန်းပါဝါလုံးဝပိတ်ထားပါက ဖုန်းပြန်ဖွင့်ချိန်တွင် ချက်ချင်းဝင်ရောက်ပါမည်။)"
-                : "Install NEARLY to your phone's Home Screen (PWA) and enable Notifications to receive Emergency SOS alerts even when your screen is locked or the browser is closed (requires internet; if fully powered off, alerts deliver once powered back on)."}
+                ? "ဝဘ်ဆိုက်ဖွင့်ထားချိန်တွင် ပံ့ပိုးသောစက်ပစ္စည်းများ၌ အသံမြှင့်ခလုတ် (Volume Up) ကို ၁.၅ စက္ကန့် ဖိထားရုံဖြင့် SOS ခလုတ်နှိပ်သကဲ့သို့ ချက်ချင်းပေးပို့နိုင်ပါသည်။ (သတိပြုရန် – ဖုန်းစခရင်ပိတ်ထားချိန် သို့မဟုတ် ဝဘ်ဆိုက်ပိတ်ထားချိန်တွင် Android/iOS စနစ်လုံခြုံရေးကြောင့် Browser သက်သက်ဖြင့် Volume ခလုတ်ကို မဖမ်းယူနိုင်သေးပါ။ Screen ပိတ်ထားချိန် Volume ခလုတ် SOS အတွက် Android/iOS Mobile App လိုအပ်ပါသည်။)"
+                : "While the website is open on supported devices, holding the Volume Up button for 1.5s triggers Emergency SOS just like holding the SOS button. (Note: Due to Android/iOS OS security rules, a plain website cannot read hardware Volume buttons while the screen is locked or browser is closed—a native mobile app is required for screen-off button triggers.)"}
             </p>
           </div>
 
@@ -73,8 +73,8 @@ export function AboutWebsiteBar({ defaultOpen = false }: { defaultOpen?: boolean
             </div>
             <p className="leading-relaxed">
               {isMy
-                ? "Paid Version မရှိဘဲ အဓိကလုံခြုံရေးစနစ်အားလုံးကို အခမဲ့အသုံးပြုနိုင်ပါသည်။ နှစ်ဦးသဘောတူ QR/Code ဖြင့်သာ ချိတ်ဆက်နိုင်ပြီး မိမိစိတ်ကြိုက် Pause သို့မဟုတ် Disconnect ချက်ချင်းလုပ်နိုင်ပါသည်။"
-                : "No paid tiers or paywalls—every core safety feature is free. Connections require mutual QR/code consent, and you can Pause or Disconnect anytime."}
+                ? "Paid Version မရှိဘဲ အားလုံးအခမဲ့ဖြစ်ပါသည်။ နှစ်ဦးသဘောတူ QR/Code ဖြင့်သာ ချိတ်ဆက်နိုင်ပြီး မိမိစိတ်ကြိုက် Pause သို့မဟုတ် Disconnect ချက်ချင်းလုပ်နိုင်ပါသည်။"
+                : "100% free with no paid plans. Connections require mutual QR/code consent, and you can Pause or Disconnect anytime."}
             </p>
           </div>
         </div>
