@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
+import { dbRun } from "@/lib/db";
 import { sha256 } from "@/lib/crypto";
 import {
   clearSessionCookie,
@@ -15,12 +15,11 @@ export async function POST() {
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
 
   if (token) {
-    const db = getDb();
-    db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(sha256(token));
+    await dbRun("DELETE FROM sessions WHERE token_hash = ?", [sha256(token)]);
   }
 
   if (user) {
-    logAuditEvent(user.id, "auth.logout", user.id);
+    await logAuditEvent(user.id, "auth.logout", user.id);
   }
 
   const res = NextResponse.json({ message: "Signed out successfully." });

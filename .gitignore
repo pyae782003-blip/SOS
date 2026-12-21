@@ -8,6 +8,9 @@
 /out/
 /build
 
+# netlify local state
+/.netlify
+
 # local database & runtime data
 /data/*.db
 /data/*.db-wal

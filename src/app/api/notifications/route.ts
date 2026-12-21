@@ -1,21 +1,12 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
-import { getDb } from "@/lib/db";
+import { dbAll } from "@/lib/db";
 
 export async function GET() {
   const auth = await requireUser();
   if (auth.error) return auth.error;
 
-  const db = getDb();
-  const rows = db
-    .prepare(`
-      SELECT *
-      FROM notification_logs
-      WHERE user_id = ?
-      ORDER BY sent_at DESC
-      LIMIT 50
-    `)
-    .all(auth.user.id) as Array<{
+  const rows = await dbAll<{
     id: string;
     user_id: string;
     notification_type: string;
@@ -29,7 +20,14 @@ export async function GET() {
     sent_at: string;
     received_at: string | null;
     acknowledged_at: string | null;
-  }>;
+  }>(
+    `SELECT *
+     FROM notification_logs
+     WHERE user_id = ?
+     ORDER BY sent_at DESC
+     LIMIT 50`,
+    [auth.user.id]
+  );
 
   const notifications = rows.map((r) => ({
     id: r.id,

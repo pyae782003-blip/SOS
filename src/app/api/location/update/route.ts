@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
-import { getDb } from "@/lib/db";
+import { dbRun } from "@/lib/db";
 import { generateId } from "@/lib/crypto";
 import { inferPlaceFromCoords } from "@/lib/location-status";
 import { getActivePeerIdsForLocation } from "@/lib/queries";
@@ -46,44 +46,41 @@ export async function POST(request: NextRequest) {
   const recordedAt = data.recorded_at || now;
   const locationId = generateId();
 
-  const db = getDb();
-
-  // Privacy-first retention: if history is disabled, keep only the latest point for live sharing
   if (!auth.user.location_history_enabled) {
-    db.prepare("DELETE FROM locations WHERE user_id = ?").run(auth.user.id);
+    await dbRun("DELETE FROM locations WHERE user_id = ?", [auth.user.id]);
   } else {
     const cutoff = new Date(
       Date.now() - auth.user.location_retention_days * 24 * 60 * 60_000
     ).toISOString();
-    db.prepare("DELETE FROM locations WHERE user_id = ? AND recorded_at < ?").run(
+    await dbRun("DELETE FROM locations WHERE user_id = ? AND recorded_at < ?", [
       auth.user.id,
-      cutoff
-    );
+      cutoff,
+    ]);
   }
 
-  db.prepare(`
-    INSERT INTO locations (
+  await dbRun(
+    `INSERT INTO locations (
       id, user_id, latitude, longitude, accuracy, speed, heading,
       place_label, country, city, recorded_at, received_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    locationId,
-    auth.user.id,
-    data.latitude,
-    data.longitude,
-    data.accuracy ?? null,
-    data.speed ?? null,
-    data.heading ?? null,
-    placeLabel,
-    country,
-    city,
-    recordedAt,
-    now
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      locationId,
+      auth.user.id,
+      data.latitude,
+      data.longitude,
+      data.accuracy ?? null,
+      data.speed ?? null,
+      data.heading ?? null,
+      placeLabel,
+      country,
+      city,
+      recordedAt,
+      now,
+    ]
   );
 
-  // Only broadcast to authorized peers when sharing is enabled
   if (auth.user.is_sharing_location) {
-    const peerIds = getActivePeerIdsForLocation(auth.user.id);
+    const peerIds = await getActivePeerIdsForLocation(auth.user.id);
     if (peerIds.length > 0) {
       publishToUsers(peerIds, "location_update", {
         user_id: auth.user.id,

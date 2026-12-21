@@ -7,7 +7,7 @@ export async function GET() {
   const auth = await requireUser();
   if (auth.error) return auth.error;
 
-  const latest = getLatestLocationForUser(auth.user.id);
+  const latest = await getLatestLocationForUser(auth.user.id);
   const statusInfo = computeLocationStatus({
     isSharingEnabled: auth.user.is_sharing_location,
     connectionSharingStatus: auth.user.is_sharing_location ? "active" : "paused",

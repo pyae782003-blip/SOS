@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getDb } from "@/lib/db";
+import { dbGet } from "@/lib/db";
 import { verifyPassword } from "@/lib/crypto";
 import {
   attachSessionCookie,
   createSession,
   logAuditEvent,
   mapUserRow,
+  type DbUserRow,
 } from "@/lib/auth";
 import { checkRateLimit } from "@/lib/rate-limit";
 
@@ -37,12 +38,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Valid email and password are required." }, { status: 400 });
   }
 
-  const db = getDb();
-  const row = db
-    .prepare("SELECT * FROM users WHERE email = ?")
-    .get(parsed.data.email) as
-    | (Parameters<typeof mapUserRow>[0] & { password_hash: string })
-    | undefined;
+  const row = await dbGet<DbUserRow & { password_hash: string }>(
+    "SELECT * FROM users WHERE email = ?",
+    [parsed.data.email]
+  );
 
   if (!row || !verifyPassword(parsed.data.password, row.password_hash)) {
     return NextResponse.json({ error: "Invalid email or password." }, { status: 401 });
@@ -61,7 +60,7 @@ export async function POST(request: NextRequest) {
 
   const userAgent = request.headers.get("user-agent") || "Web Browser";
   const { token } = await createSession(row.id, userAgent, ip);
-  logAuditEvent(row.id, "auth.login", row.id, { email: row.email });
+  await logAuditEvent(row.id, "auth.login", row.id, { email: row.email });
 
   const res = NextResponse.json({
     user: mapUserRow(row),

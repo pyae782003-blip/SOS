@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
-import { getDb } from "@/lib/db";
+import { dbRun } from "@/lib/db";
 
 const ackSchema = z.object({
   notification_id: z.string().optional(),
@@ -17,24 +17,25 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
 
-  const db = getDb();
   const now = new Date().toISOString();
 
   if (parsed.data.acknowledge_all) {
-    db.prepare(`
-      UPDATE notification_logs
-      SET delivery_status = 'acknowledged', acknowledged_at = ?
-      WHERE user_id = ? AND acknowledged_at IS NULL
-    `).run(now, auth.user.id);
+    await dbRun(
+      `UPDATE notification_logs
+       SET delivery_status = 'acknowledged', acknowledged_at = ?
+       WHERE user_id = ? AND acknowledged_at IS NULL`,
+      [now, auth.user.id]
+    );
     return NextResponse.json({ message: "All notifications marked as read." });
   }
 
   if (parsed.data.notification_id) {
-    db.prepare(`
-      UPDATE notification_logs
-      SET delivery_status = 'acknowledged', acknowledged_at = ?
-      WHERE id = ? AND user_id = ?
-    `).run(now, parsed.data.notification_id, auth.user.id);
+    await dbRun(
+      `UPDATE notification_logs
+       SET delivery_status = 'acknowledged', acknowledged_at = ?
+       WHERE id = ? AND user_id = ?`,
+      [now, parsed.data.notification_id, auth.user.id]
+    );
     return NextResponse.json({ message: "Notification acknowledged." });
   }
 

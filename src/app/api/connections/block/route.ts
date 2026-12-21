@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireUser, logAuditEvent } from "@/lib/auth";
-import { getDb } from "@/lib/db";
+import { dbAll, dbRun } from "@/lib/db";
 import { generateId } from "@/lib/crypto";
 import { publishToUsers } from "@/lib/realtime";
 
@@ -24,49 +24,51 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "You cannot block yourself." }, { status: 400 });
   }
 
-  const db = getDb();
   const now = new Date().toISOString();
 
   if (parsed.data.action === "unblock") {
-    db.prepare(
-      "DELETE FROM blocked_users WHERE blocker_id = ? AND blocked_user_id = ?"
-    ).run(auth.user.id, targetId);
-    logAuditEvent(auth.user.id, "user.unblocked", targetId);
+    await dbRun(
+      "DELETE FROM blocked_users WHERE blocker_id = ? AND blocked_user_id = ?",
+      [auth.user.id, targetId]
+    );
+    await logAuditEvent(auth.user.id, "user.unblocked", targetId);
     return NextResponse.json({ message: "User unblocked." });
   }
 
-  db.prepare(`
-    INSERT OR IGNORE INTO blocked_users (id, blocker_id, blocked_user_id, created_at)
-    VALUES (?, ?, ?, ?)
-  `).run(generateId(), auth.user.id, targetId, now);
+  await dbRun(
+    `INSERT INTO blocked_users (id, blocker_id, blocked_user_id, created_at)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT (blocker_id, blocked_user_id) DO NOTHING`,
+    [generateId(), auth.user.id, targetId, now]
+  );
 
-  // Immediately disconnect any existing connection between both users
-  const existing = db
-    .prepare(`
-      SELECT id FROM connections
-      WHERE ((requester_id = ? AND recipient_id = ?) OR (requester_id = ? AND recipient_id = ?))
-        AND connection_status IN ('pending', 'active')
-    `)
-    .all(auth.user.id, targetId, targetId, auth.user.id) as Array<{ id: string }>;
+  const existing = await dbAll<{ id: string }>(
+    `SELECT id FROM connections
+     WHERE ((requester_id = ? AND recipient_id = ?) OR (requester_id = ? AND recipient_id = ?))
+       AND connection_status IN ('pending', 'active')`,
+    [auth.user.id, targetId, targetId, auth.user.id]
+  );
 
   for (const conn of existing) {
-    db.prepare(`
-      UPDATE connections
-      SET connection_status = 'disconnected', sharing_status = 'stopped', disconnected_at = ?
-      WHERE id = ?
-    `).run(now, conn.id);
-    db.prepare(`
-      UPDATE connection_permissions
-      SET can_view_location = 0, can_send_emergency = 0, can_view_location_history = 0, permission_updated_at = ?
-      WHERE connection_id = ?
-    `).run(now, conn.id);
+    await dbRun(
+      `UPDATE connections
+       SET connection_status = 'disconnected', sharing_status = 'stopped', disconnected_at = ?
+       WHERE id = ?`,
+      [now, conn.id]
+    );
+    await dbRun(
+      `UPDATE connection_permissions
+       SET can_view_location = 0, can_send_emergency = 0, can_view_location_history = 0, permission_updated_at = ?
+       WHERE connection_id = ?`,
+      [now, conn.id]
+    );
     publishToUsers([auth.user.id, targetId], "connection_disconnected", {
       connection_id: conn.id,
       blocked: true,
     });
   }
 
-  logAuditEvent(auth.user.id, "user.blocked", targetId);
+  await logAuditEvent(auth.user.id, "user.blocked", targetId);
 
   return NextResponse.json({ message: "User blocked and all sharing revoked." });
 }

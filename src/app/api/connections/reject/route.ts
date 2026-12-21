@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireUser, logAuditEvent } from "@/lib/auth";
-import { getDb } from "@/lib/db";
+import { dbGet, dbRun } from "@/lib/db";
 import { publishToUsers } from "@/lib/realtime";
 
 const rejectSchema = z.object({
@@ -17,12 +17,12 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "connection_id is required." }, { status: 400 });
   }
 
-  const db = getDb();
-  const conn = db
-    .prepare("SELECT * FROM connections WHERE id = ?")
-    .get(parsed.data.connection_id) as
-    | { id: string; requester_id: string; recipient_id: string; connection_status: string }
-    | undefined;
+  const conn = await dbGet<{
+    id: string;
+    requester_id: string;
+    recipient_id: string;
+    connection_status: string;
+  }>("SELECT * FROM connections WHERE id = ?", [parsed.data.connection_id]);
 
   if (!conn || (conn.requester_id !== auth.user.id && conn.recipient_id !== auth.user.id)) {
     return NextResponse.json({ error: "Connection not found." }, { status: 404 });
@@ -32,18 +32,17 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Only pending requests can be rejected." }, { status: 409 });
   }
 
-  db.prepare(`
-    UPDATE connections
-    SET connection_status = 'rejected', sharing_status = 'stopped'
-    WHERE id = ?
-  `).run(conn.id);
+  await dbRun(
+    `UPDATE connections SET connection_status = 'rejected', sharing_status = 'stopped' WHERE id = ?`,
+    [conn.id]
+  );
 
   publishToUsers([conn.requester_id, conn.recipient_id], "connection_updated", {
     connection_id: conn.id,
     connection_status: "rejected",
   });
 
-  logAuditEvent(auth.user.id, "connection.rejected", conn.id);
+  await logAuditEvent(auth.user.id, "connection.rejected", conn.id);
 
   return NextResponse.json({ message: "Connection request rejected." });
 }

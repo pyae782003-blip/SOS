@@ -3,7 +3,7 @@
 **Stay Close, Stay Safe.**  
 *အဝေးမှာရှိနေပေမဲ့ အနီးမှာရှိသလို လုံခြုံစိတ်ချစေမယ်။*
 
-NEARLY is a bilingual (**Myanmar `my` & English `en`**) global personal safety, real-time location sharing, and Emergency SOS web application & backend built with **Next.js (App Router), React, TypeScript, Tailwind CSS, Leaflet/OpenStreetMap**, and a zero-config local SQLite database (`node:sqlite`) paired with a production-ready **Supabase PostgreSQL + Row Level Security (RLS)** migration.
+NEARLY is a bilingual (**Myanmar `my` & English `en`**) global personal safety, real-time location sharing, and Emergency SOS web application & backend built with **Next.js (App Router), React, TypeScript, Tailwind CSS, Leaflet/OpenStreetMap**, **Netlify Database (Managed PostgreSQL via `@netlify/database`)** for cloud deploys, and a zero-config local SQLite fallback (`node:sqlite`) for local development.
 
 ---
 

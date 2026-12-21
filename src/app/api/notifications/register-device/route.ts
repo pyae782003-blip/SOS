@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
-import { getDb } from "@/lib/db";
+import { dbRun } from "@/lib/db";
 import { generateId } from "@/lib/crypto";
 
 const deviceSchema = z.object({
@@ -23,32 +23,32 @@ export async function POST(request: NextRequest) {
   }
 
   const d = parsed.data;
-  const db = getDb();
   const now = new Date().toISOString();
 
-  db.prepare(`
-    INSERT INTO user_devices (
+  await dbRun(
+    `INSERT INTO user_devices (
       id, user_id, device_name, platform, device_identifier,
       push_token_reference, notification_permission, location_permission,
       last_active_at, created_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(user_id, device_identifier) DO UPDATE SET
-      device_name = excluded.device_name,
-      push_token_reference = COALESCE(excluded.push_token_reference, user_devices.push_token_reference),
-      notification_permission = excluded.notification_permission,
-      location_permission = excluded.location_permission,
-      last_active_at = excluded.last_active_at
-  `).run(
-    generateId(),
-    auth.user.id,
-    d.device_name,
-    d.platform,
-    d.device_identifier,
-    d.push_token_reference ?? null,
-    d.notification_permission,
-    d.location_permission,
-    now,
-    now
+    ON CONFLICT (user_id, device_identifier) DO UPDATE SET
+      device_name = EXCLUDED.device_name,
+      push_token_reference = COALESCE(EXCLUDED.push_token_reference, user_devices.push_token_reference),
+      notification_permission = EXCLUDED.notification_permission,
+      location_permission = EXCLUDED.location_permission,
+      last_active_at = EXCLUDED.last_active_at`,
+    [
+      generateId(),
+      auth.user.id,
+      d.device_name,
+      d.platform,
+      d.device_identifier,
+      d.push_token_reference ?? null,
+      d.notification_permission,
+      d.location_permission,
+      now,
+      now,
+    ]
   );
 
   return NextResponse.json({ message: "Device registered.", updated_at: now });

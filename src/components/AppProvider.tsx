@@ -81,6 +81,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const [incomingAlarmEvent, setIncomingAlarmEvent] = useState<EmergencyEventView | null>(null);
   const [alarmPlaying, setAlarmPlaying] = useState(false);
+  const seenAlarmIdsRef = useRef<Set<string>>(new Set());
   const langRef = useRef<Language>("en");
   const userRef = useRef<PublicUser | null>(null);
 
@@ -129,7 +130,41 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       if (emRes.ok) {
         const d = await emRes.json();
-        setEmergencies(d.events || []);
+        const events = (d.events || []) as EmergencyEventView[];
+        setEmergencies(events);
+
+        // Serverless-safe incoming SOS detection (works seamlessly across Netlify Functions)
+        const activeIncoming = events.find(
+          (ev) =>
+            !ev.is_sender &&
+            (ev.event_status === "triggered" ||
+              ev.event_status === "sending" ||
+              ev.event_status === "delivered")
+        );
+        if (activeIncoming && !seenAlarmIdsRef.current.has(activeIncoming.id)) {
+          seenAlarmIdsRef.current.add(activeIncoming.id);
+          setIncomingAlarmEvent(activeIncoming);
+          if (userRef.current?.alarm_sound_enabled !== false) {
+            emergencyAlarm.start();
+            setAlarmPlaying(true);
+          }
+          const isMy = langRef.current === "my";
+          showBrowserEmergencyNotification({
+            title: isMy ? "အရေးပေါ်သတိပေးချက်!" : "EMERGENCY ALERT!",
+            body: isMy
+              ? `${activeIncoming.sender_name} သည် အရေးပေါ် SOS ပေးပို့လိုက်ပါပြီ (${activeIncoming.place_label || "တည်နေရာကြည့်ရန်"})`
+              : `${activeIncoming.sender_name} triggered an Emergency SOS (${activeIncoming.place_label || "View location"})`,
+            url: "/emergency",
+          });
+        } else if (!activeIncoming) {
+          setIncomingAlarmEvent((prev) => {
+            if (prev) {
+              emergencyAlarm.stop();
+              setAlarmPlaying(false);
+            }
+            return null;
+          });
+        }
       }
       if (notifRes.ok) {
         const d = await notifRes.json();
@@ -273,8 +308,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
 
     connect();
+    const pollTimer = setInterval(() => {
+      if (!closed && typeof document !== "undefined" && document.visibilityState === "visible") {
+        refreshData();
+      }
+    }, 4000);
+
     return () => {
       closed = true;
+      clearInterval(pollTimer);
       if (retryTimer) clearTimeout(retryTimer);
       es?.close();
     };

@@ -10,7 +10,7 @@ export async function GET(
   if (auth.error) return auth.error;
 
   const { event_id } = await context.params;
-  const event = getEmergencyEventById(event_id, auth.user.id);
+  const event = await getEmergencyEventById(event_id, auth.user.id);
   if (!event) {
     return NextResponse.json({ error: "Emergency event not found." }, { status: 404 });
   }

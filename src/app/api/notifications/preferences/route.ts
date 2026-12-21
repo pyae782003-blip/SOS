@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireUser, logAuditEvent } from "@/lib/auth";
-import { getDb } from "@/lib/db";
+import { dbRun } from "@/lib/db";
 
 const prefSchema = z.object({
   alarm_sound_enabled: z.boolean().optional(),
@@ -17,7 +17,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid preferences payload." }, { status: 400 });
   }
 
-  const db = getDb();
   const now = new Date().toISOString();
   const alarmSound =
     parsed.data.alarm_sound_enabled !== undefined
@@ -28,13 +27,12 @@ export async function POST(request: NextRequest) {
       ? Number(parsed.data.push_notifications_enabled)
       : Number(auth.user.push_notifications_enabled);
 
-  db.prepare(`
-    UPDATE users
-    SET alarm_sound_enabled = ?, push_notifications_enabled = ?, updated_at = ?
-    WHERE id = ?
-  `).run(alarmSound, pushEnabled, now, auth.user.id);
+  await dbRun(
+    `UPDATE users SET alarm_sound_enabled = ?, push_notifications_enabled = ?, updated_at = ? WHERE id = ?`,
+    [alarmSound, pushEnabled, now, auth.user.id]
+  );
 
-  logAuditEvent(auth.user.id, "notifications.preferences_updated", auth.user.id, parsed.data);
+  await logAuditEvent(auth.user.id, "notifications.preferences_updated", auth.user.id, parsed.data);
 
   return NextResponse.json({
     alarm_sound_enabled: Boolean(alarmSound),

@@ -6,6 +6,6 @@ export async function GET() {
   const auth = await requireUser();
   if (auth.error) return auth.error;
 
-  const events = getEmergencyEventsForUser(auth.user.id);
+  const events = await getEmergencyEventsForUser(auth.user.id);
   return NextResponse.json({ events });
 }

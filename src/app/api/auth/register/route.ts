@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getDb } from "@/lib/db";
+import { dbGet, dbRun } from "@/lib/db";
 import { generateId, hashPassword } from "@/lib/crypto";
 import {
   attachSessionCookie,
   createSession,
   logAuditEvent,
   mapUserRow,
+  type DbUserRow,
 } from "@/lib/auth";
 import { checkRateLimit } from "@/lib/rate-limit";
 
@@ -52,11 +53,9 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const db = getDb();
-  const existing = db
-    .prepare("SELECT id FROM users WHERE email = ?")
-    .get(data.email) as { id: string } | undefined;
-
+  const existing = await dbGet<{ id: string }>("SELECT id FROM users WHERE email = ?", [
+    data.email,
+  ]);
   if (existing) {
     return NextResponse.json(
       { error: "An account with this email already exists." },
@@ -67,40 +66,39 @@ export async function POST(request: NextRequest) {
   const userId = generateId();
   const now = new Date().toISOString();
 
-  db.prepare(`
-    INSERT INTO users (
+  await dbRun(
+    `INSERT INTO users (
       id, full_name, email, phone_number, password_hash, preferred_language,
       role, account_status, is_sharing_location, location_history_enabled,
       location_retention_days, alarm_sound_enabled, push_notifications_enabled,
       created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, 'user', 'active', 1, 0, 7, 1, 1, ?, ?)
-  `).run(
-    userId,
-    data.full_name,
-    data.email,
-    data.phone_number || null,
-    hashPassword(data.password),
-    data.preferred_language,
-    now,
-    now
+    ) VALUES (?, ?, ?, ?, ?, ?, 'user', 'active', 1, 0, 7, 1, 1, ?, ?)`,
+    [
+      userId,
+      data.full_name,
+      data.email,
+      data.phone_number || null,
+      hashPassword(data.password),
+      data.preferred_language,
+      now,
+      now,
+    ]
   );
 
-  // Default Free plan subscription
-  db.prepare(`
-    INSERT INTO subscriptions (id, user_id, plan_id, subscription_status, start_date)
-    VALUES (?, ?, 'free', 'active', ?)
-  `).run(generateId(), userId, now);
+  await dbRun(
+    `INSERT INTO subscriptions (id, user_id, plan_id, subscription_status, start_date)
+     VALUES (?, ?, 'free', 'active', ?)`,
+    [generateId(), userId, now]
+  );
 
   const userAgent = request.headers.get("user-agent") || "Web Browser";
   const { token } = await createSession(userId, userAgent, ip);
-  logAuditEvent(userId, "auth.register", userId, { email: data.email });
+  await logAuditEvent(userId, "auth.register", userId, { email: data.email });
 
-  const createdRow = db
-    .prepare("SELECT * FROM users WHERE id = ?")
-    .get(userId) as unknown as Parameters<typeof mapUserRow>[0];
+  const createdRow = await dbGet<DbUserRow>("SELECT * FROM users WHERE id = ?", [userId]);
 
   const res = NextResponse.json(
-    { user: mapUserRow(createdRow), message: "Account created successfully." },
+    { user: createdRow ? mapUserRow(createdRow) : null, message: "Account created successfully." },
     { status: 201 }
   );
   attachSessionCookie(res, token);

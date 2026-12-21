@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { requireUser, logAuditEvent, mapUserRow } from "@/lib/auth";
-import { getDb } from "@/lib/db";
+import { requireUser, logAuditEvent, mapUserRow, type DbUserRow } from "@/lib/auth";
+import { dbGet, dbRun } from "@/lib/db";
 
 const profileSchema = z.object({
   full_name: z.string().trim().min(2).max(100),
@@ -23,16 +23,19 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json({ error: "Invalid profile details." }, { status: 400 });
   }
 
-  const db = getDb();
   const now = new Date().toISOString();
-  db.prepare(`
-    UPDATE users SET full_name = ?, phone_number = ?, updated_at = ? WHERE id = ?
-  `).run(parsed.data.full_name, parsed.data.phone_number || null, now, auth.user.id);
+  await dbRun("UPDATE users SET full_name = ?, phone_number = ?, updated_at = ? WHERE id = ?", [
+    parsed.data.full_name,
+    parsed.data.phone_number || null,
+    now,
+    auth.user.id,
+  ]);
 
-  const row = db
-    .prepare("SELECT * FROM users WHERE id = ?")
-    .get(auth.user.id) as unknown as Parameters<typeof mapUserRow>[0];
-  logAuditEvent(auth.user.id, "user.profile_updated", auth.user.id);
+  const row = await dbGet<DbUserRow>("SELECT * FROM users WHERE id = ?", [auth.user.id]);
+  await logAuditEvent(auth.user.id, "user.profile_updated", auth.user.id);
 
-  return NextResponse.json({ user: mapUserRow(row), message: "Profile updated." });
+  return NextResponse.json({
+    user: row ? mapUserRow(row) : auth.user,
+    message: "Profile updated.",
+  });
 }

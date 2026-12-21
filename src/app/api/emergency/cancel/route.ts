@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireUser, logAuditEvent } from "@/lib/auth";
-import { getDb } from "@/lib/db";
+import { dbAll, dbGet, dbRun } from "@/lib/db";
 import { createNotification, getEmergencyEventById } from "@/lib/queries";
 import { publishUserEvent } from "@/lib/realtime";
 
@@ -18,12 +18,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "event_id is required." }, { status: 400 });
   }
 
-  const db = getDb();
-  const ev = db
-    .prepare("SELECT * FROM emergency_events WHERE id = ?")
-    .get(parsed.data.event_id) as
-    | { id: string; sender_id: string; event_status: string }
-    | undefined;
+  const ev = await dbGet<{ id: string; sender_id: string; event_status: string }>(
+    "SELECT * FROM emergency_events WHERE id = ?",
+    [parsed.data.event_id]
+  );
 
   if (!ev) {
     return NextResponse.json({ error: "Emergency event not found." }, { status: 404 });
@@ -44,19 +42,18 @@ export async function POST(request: NextRequest) {
   }
 
   const now = new Date().toISOString();
-  // Never silently delete: record cancellation timestamp & preserve audit trail
-  db.prepare(`
-    UPDATE emergency_events
-    SET event_status = 'cancelled', cancelled_at = ?
-    WHERE id = ?
-  `).run(now, ev.id);
+  await dbRun(
+    `UPDATE emergency_events SET event_status = 'cancelled', cancelled_at = ? WHERE id = ?`,
+    [now, ev.id]
+  );
 
-  const recipients = db
-    .prepare("SELECT recipient_id FROM emergency_recipients WHERE emergency_event_id = ?")
-    .all(ev.id) as Array<{ recipient_id: string }>;
+  const recipients = await dbAll<{ recipient_id: string }>(
+    "SELECT recipient_id FROM emergency_recipients WHERE emergency_event_id = ?",
+    [ev.id]
+  );
 
   for (const r of recipients) {
-    createNotification({
+    await createNotification({
       userId: r.recipient_id,
       type: "emergency_cancelled",
       titleEn: `Emergency Alert Cancelled by ${auth.user.full_name}`,
@@ -66,18 +63,18 @@ export async function POST(request: NextRequest) {
       metadata: { emergency_event_id: ev.id },
     });
 
-    const recipientView = getEmergencyEventById(ev.id, r.recipient_id);
+    const recipientView = await getEmergencyEventById(ev.id, r.recipient_id);
     if (recipientView) {
       publishUserEvent(r.recipient_id, "emergency_updated", { event: recipientView });
     }
   }
 
-  const senderView = getEmergencyEventById(ev.id, auth.user.id);
+  const senderView = await getEmergencyEventById(ev.id, auth.user.id);
   if (senderView) {
     publishUserEvent(auth.user.id, "emergency_updated", { event: senderView });
   }
 
-  logAuditEvent(auth.user.id, "emergency.cancelled", ev.id);
+  await logAuditEvent(auth.user.id, "emergency.cancelled", ev.id);
 
   return NextResponse.json({
     event: senderView,
