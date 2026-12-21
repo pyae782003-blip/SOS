@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NEARLY Safety</string>
+    <string name="service_channel_name">NEARLY Background Protection</string>
+    <string name="emergency_channel_name">NEARLY Emergency SOS Alerts</string>
+</resources>
