@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Activity, DollarSign, Lock, Search, Shield, ShieldAlert, Users } from "lucide-react";
+import { Activity, Lock, Search, Shield, ShieldAlert, Users } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { useApp } from "@/components/AppProvider";
 import { formatLocalAndUtc } from "@/lib/i18n";
@@ -86,11 +86,6 @@ export default function AdminPage() {
         { label: t.admin.liveSharers, value: overview.metrics.active_sharing_sessions, icon: Shield },
         { label: t.admin.totalSos, value: overview.metrics.total_emergencies, icon: ShieldAlert },
         { label: t.admin.notifDelivered, value: overview.metrics.delivered_notifications, icon: Activity },
-        {
-          label: t.admin.revenue,
-          value: `$${overview.metrics.total_revenue_usd.toFixed(2)}`,
-          icon: DollarSign,
-        },
       ]
     : [];
 
@@ -165,7 +160,6 @@ export default function AdminPage() {
               <thead>
                 <tr className="border-b border-slate-200 text-slate-500">
                   <th className="py-2.5 pr-4">User</th>
-                  <th className="py-2.5 pr-4">Plan</th>
                   <th className="py-2.5 pr-4">Lang</th>
                   <th className="py-2.5 pr-4">Status</th>
                   <th className="py-2.5 text-right">Action</th>
@@ -178,7 +172,6 @@ export default function AdminPage() {
                       <p className="font-bold text-slate-900">{u.full_name}</p>
                       <p className="text-slate-500">{u.email}</p>
                     </td>
-                    <td className="py-3 pr-4 uppercase font-semibold text-teal-700">{u.plan_id}</td>
                     <td className="py-3 pr-4 uppercase text-slate-600">{u.preferred_language}</td>
                     <td className="py-3 pr-4">
                       <span

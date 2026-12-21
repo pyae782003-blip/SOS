@@ -2,14 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CreditCard, Globe, Lock, Smartphone, Trash2, User } from "lucide-react";
+import { Globe, Lock, ShieldCheck, Smartphone, Trash2, User } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { useApp } from "@/components/AppProvider";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { formatLocalAndUtc } from "@/lib/i18n";
 
 export default function SettingsPage() {
-  const { user, subscription, sessions, language, t, refreshAuth, logout } = useApp();
+  const { user, sessions, language, t, refreshAuth, logout } = useApp();
   const router = useRouter();
 
   const [fullName, setFullName] = useState("");
@@ -36,7 +36,7 @@ export default function SettingsPage() {
     });
     if (res.ok) {
       await refreshAuth();
-      setMessage("Profile saved.");
+      setMessage(language === "my" ? "ကိုယ်ရေးအချက်အလက် သိမ်းဆည်းပြီးပါပြီ။" : "Profile saved.");
     }
   };
 
@@ -52,20 +52,15 @@ export default function SettingsPage() {
     });
     if (res.ok) {
       await refreshAuth();
-      setMessage(clearHistory ? "Stored location history cleared." : "Privacy settings updated.");
-    }
-  };
-
-  const handleChangePlan = async (planId: "free" | "premium" | "family") => {
-    const res = await fetch("/api/subscriptions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ plan_id: planId }),
-    });
-    const data = await res.json();
-    if (res.ok) {
-      await refreshAuth();
-      setMessage(data.message);
+      setMessage(
+        clearHistory
+          ? language === "my"
+            ? "တည်နေရာမှတ်တမ်းများ ဖျက်ပြီးပါပြီ။"
+            : "Stored location history cleared."
+          : language === "my"
+            ? "ကိုယ်ရေးလုံခြုံမှု ဆက်တင်များ သိမ်းဆည်းပြီးပါပြီ။"
+            : "Privacy settings updated."
+      );
     }
   };
 
@@ -84,7 +79,15 @@ export default function SettingsPage() {
   return (
     <AppShell>
       <div className="space-y-6">
-        <h1 className="text-2xl font-extrabold text-slate-900">{t.settings.title}</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-extrabold text-slate-900">
+            {language === "my" ? "အကောင့်နှင့် ကိုယ်ရေးလုံခြုံမှု ဆက်တင်များ" : "Account & Privacy Settings"}
+          </h1>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50 px-3.5 py-1 text-xs font-extrabold text-teal-800">
+            <ShieldCheck className="h-4 w-4" />
+            {language === "my" ? "100% အခမဲ့ဗားရှင်း (Free)" : "100% Free Version"}
+          </span>
+        </div>
 
         {message && (
           <div className="rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-xs font-bold text-teal-900">
@@ -159,7 +162,7 @@ export default function SettingsPage() {
                 <input
                   type="number"
                   min={1}
-                  max={90}
+                  max={30}
                   value={retentionDays}
                   onChange={(e) => setRetentionDays(Number(e.target.value))}
                   className="w-20 rounded-lg border border-slate-300 px-2.5 py-1.5"
@@ -182,55 +185,6 @@ export default function SettingsPage() {
                 </button>
               </div>
             </div>
-          </div>
-        </div>
-
-        {/* Subscription Plans */}
-        <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
-              <CreditCard className="h-4 w-4 text-teal-700" />
-              {t.settings.subscriptionSection}
-            </h2>
-            <span className="rounded-full bg-teal-50 px-3 py-1 text-xs font-extrabold uppercase text-teal-800">
-              {t.settings.currentPlan}: {subscription?.plan_id || "free"}
-            </span>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-3">
-            {(
-              [
-                { id: "free", name: "Free", price: "$0/mo", desc: "1-to-1 Safety + Full SOS" },
-                { id: "premium", name: "Premium", price: "$4.99/mo", desc: "Up to 5 connections + History" },
-                { id: "family", name: "Family", price: "$9.99/mo", desc: "Up to 10 family members" },
-              ] as const
-            ).map((plan) => {
-              const current = (subscription?.plan_id || "free") === plan.id;
-              return (
-                <div
-                  key={plan.id}
-                  className={`rounded-2xl border p-4 ${
-                    current ? "border-teal-600 bg-teal-50/40" : "border-slate-200"
-                  }`}
-                >
-                  <p className="font-extrabold text-slate-900">{plan.name}</p>
-                  <p className="text-lg font-extrabold text-teal-800">{plan.price}</p>
-                  <p className="mt-1 text-xs text-slate-500">{plan.desc}</p>
-                  <button
-                    type="button"
-                    disabled={current}
-                    onClick={() => handleChangePlan(plan.id)}
-                    className={`mt-4 w-full rounded-xl py-2 text-xs font-bold ${
-                      current
-                        ? "bg-teal-700 text-white opacity-70"
-                        : "border border-slate-300 bg-white text-slate-800 hover:bg-slate-50"
-                    }`}
-                  >
-                    {current ? t.settings.currentPlan : t.settings.selectPlan}
-                  </button>
-                </div>
-              );
-            })}
           </div>
         </div>
 

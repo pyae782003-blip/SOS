@@ -10,6 +10,8 @@ import {
   History,
   Navigation,
   Radio,
+  RefreshCw,
+  ZoomIn,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { useApp } from "@/components/AppProvider";
@@ -20,7 +22,7 @@ import type { LocationPoint } from "@/lib/types";
 const LiveMapCanvas = dynamic(() => import("@/components/LiveMapCanvas"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-[440px] w-full items-center justify-center rounded-2xl border border-slate-200 bg-slate-100 text-sm text-slate-500 sm:h-[520px]">
+    <div className="flex h-[460px] w-full items-center justify-center rounded-2xl border border-slate-200 bg-slate-100 text-sm text-slate-500 sm:h-[560px]">
       Loading global map...
     </div>
   ),
@@ -45,14 +47,24 @@ function MapViewContent() {
   const searchParams = useSearchParams();
   const initialFocus = searchParams.get("focus");
   const [focusUserId, setFocusUserId] = useState<string | null>(initialFocus);
+  const [focusTrigger, setFocusTrigger] = useState(0);
   const [fitTrigger, setFitTrigger] = useState(0);
   const [historyTarget, setHistoryTarget] = useState<string | null>(null);
   const [historyPoints, setHistoryPoints] = useState<LocationPoint[]>([]);
   const [simulating, setSimulating] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
-    if (initialFocus) setFocusUserId(initialFocus);
+    if (initialFocus) {
+      setFocusUserId(initialFocus);
+      setFocusTrigger((n) => n + 1);
+    }
   }, [initialFocus]);
+
+  const zoomToTarget = (targetId: string) => {
+    setFocusUserId(targetId);
+    setFocusTrigger((n) => n + 1);
+  };
 
   const loadHistory = async (targetUserId: string) => {
     setHistoryTarget(targetUserId);
@@ -130,6 +142,20 @@ function MapViewContent() {
               <Crosshair className="h-3.5 w-3.5" />
               {t.map.centerAll}
             </button>
+
+            <button
+              type="button"
+              disabled={refreshing}
+              onClick={async () => {
+                setRefreshing(true);
+                await refreshData();
+                setRefreshing(false);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+              {language === "my" ? "အပ်ဒိတ်" : "Refresh"}
+            </button>
           </div>
         </div>
 
@@ -148,6 +174,7 @@ function MapViewContent() {
               connectedLocations={connectedLocations}
               activeEmergencies={emergencies}
               focusUserId={focusUserId}
+              focusTrigger={focusTrigger}
               language={language}
               fitTrigger={fitTrigger}
             />
@@ -156,7 +183,10 @@ function MapViewContent() {
           {/* Connected Users Sidebar */}
           <div className="space-y-3 lg:col-span-4">
             {/* My Location Card */}
-            <div className="rounded-2xl border border-teal-200 bg-teal-50/50 p-4 space-y-1.5">
+            <div
+              onClick={() => myLocation && zoomToTarget("self")}
+              className="cursor-pointer rounded-2xl border border-teal-200 bg-teal-50/50 p-4 space-y-1.5 transition hover:border-teal-400"
+            >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-extrabold uppercase tracking-wide text-teal-800">
                   {t.map.myLocation}
@@ -185,23 +215,41 @@ function MapViewContent() {
                   </p>
                 </>
               )}
-              {user && (
-                <button
-                  type="button"
-                  onClick={() => loadHistory(user.id)}
-                  className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-teal-800 hover:underline"
-                >
-                  <History className="h-3.5 w-3.5" />
-                  {t.map.historyTitle}
-                </button>
-              )}
+              <div className="flex items-center gap-3 pt-1">
+                {myLocation && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      zoomToTarget("self");
+                    }}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-teal-800 hover:underline"
+                  >
+                    <ZoomIn className="h-3.5 w-3.5" />
+                    {language === "my" ? "အနီးကပ်ချဲ့ကြည့်ရန်" : "Zoom In"}
+                  </button>
+                )}
+                {user && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      loadHistory(user.id);
+                    }}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 hover:underline"
+                  >
+                    <History className="h-3.5 w-3.5" />
+                    {t.map.historyTitle}
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Connected People Cards */}
             {connectedLocations.map((peer) => (
               <div
                 key={peer.user_id}
-                onClick={() => setFocusUserId(peer.user_id)}
+                onClick={() => zoomToTarget(peer.user_id)}
                 className={`cursor-pointer rounded-2xl border p-4 transition ${
                   focusUserId === peer.user_id
                     ? "border-teal-600 bg-white ring-2 ring-teal-500/20"
@@ -231,19 +279,34 @@ function MapViewContent() {
                     {t.map.staleWarning}
                   </p>
                 )}
-                {peer.can_view_history && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      loadHistory(peer.user_id);
-                    }}
-                    className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-teal-700 hover:underline"
-                  >
-                    <History className="h-3.5 w-3.5" />
-                    {t.map.historyTitle}
-                  </button>
-                )}
+                <div className="mt-2 flex items-center gap-3">
+                  {peer.latitude != null && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        zoomToTarget(peer.user_id);
+                      }}
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-teal-700 hover:underline"
+                    >
+                      <ZoomIn className="h-3.5 w-3.5" />
+                      {language === "my" ? "အနီးကပ်ချဲ့ကြည့်ရန်" : "Zoom In"}
+                    </button>
+                  )}
+                  {peer.can_view_history && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        loadHistory(peer.user_id);
+                      }}
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 hover:underline"
+                    >
+                      <History className="h-3.5 w-3.5" />
+                      {t.map.historyTitle}
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
           </div>

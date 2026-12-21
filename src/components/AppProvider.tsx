@@ -106,73 +106,58 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  // Single lightweight /api/sync call (saves ~80%+ Netlify function & DB bandwidth)
   const refreshData = useCallback(async () => {
     try {
-      const [connRes, locRes, myLocRes, emRes, notifRes] = await Promise.all([
-        fetch("/api/connections"),
-        fetch("/api/location/connected-users"),
-        fetch("/api/location/latest"),
-        fetch("/api/emergency/events"),
-        fetch("/api/notifications"),
-      ]);
+      const res = await fetch("/api/sync", { cache: "no-store" });
+      if (!res.ok) {
+        setRealtimeConnected(false);
+        return;
+      }
+      const d = await res.json();
+      setRealtimeConnected(true);
+      setConnections(d.connections || []);
+      setConnectedLocations(d.connected_users || []);
+      setMyLocation(d.my_location || null);
+      setNotifications(d.notifications || []);
+      setUnreadCount(d.unread_count || 0);
 
-      if (connRes.ok) {
-        const d = await connRes.json();
-        setConnections(d.connections || []);
-      }
-      if (locRes.ok) {
-        const d = await locRes.json();
-        setConnectedLocations(d.connected_users || []);
-      }
-      if (myLocRes.ok) {
-        const d = await myLocRes.json();
-        setMyLocation(d.location || null);
-      }
-      if (emRes.ok) {
-        const d = await emRes.json();
-        const events = (d.events || []) as EmergencyEventView[];
-        setEmergencies(events);
+      const events = (d.emergencies || []) as EmergencyEventView[];
+      setEmergencies(events);
 
-        // Serverless-safe incoming SOS detection (works seamlessly across Netlify Functions)
-        const activeIncoming = events.find(
-          (ev) =>
-            !ev.is_sender &&
-            (ev.event_status === "triggered" ||
-              ev.event_status === "sending" ||
-              ev.event_status === "delivered")
-        );
-        if (activeIncoming && !seenAlarmIdsRef.current.has(activeIncoming.id)) {
-          seenAlarmIdsRef.current.add(activeIncoming.id);
-          setIncomingAlarmEvent(activeIncoming);
-          if (userRef.current?.alarm_sound_enabled !== false) {
-            emergencyAlarm.start();
-            setAlarmPlaying(true);
-          }
-          const isMy = langRef.current === "my";
-          showBrowserEmergencyNotification({
-            title: isMy ? "အရေးပေါ်သတိပေးချက်!" : "EMERGENCY ALERT!",
-            body: isMy
-              ? `${activeIncoming.sender_name} သည် အရေးပေါ် SOS ပေးပို့လိုက်ပါပြီ (${activeIncoming.place_label || "တည်နေရာကြည့်ရန်"})`
-              : `${activeIncoming.sender_name} triggered an Emergency SOS (${activeIncoming.place_label || "View location"})`,
-            url: "/emergency",
-          });
-        } else if (!activeIncoming) {
-          setIncomingAlarmEvent((prev) => {
-            if (prev) {
-              emergencyAlarm.stop();
-              setAlarmPlaying(false);
-            }
-            return null;
-          });
+      const activeIncoming = events.find(
+        (ev) =>
+          !ev.is_sender &&
+          (ev.event_status === "triggered" ||
+            ev.event_status === "sending" ||
+            ev.event_status === "delivered")
+      );
+      if (activeIncoming && !seenAlarmIdsRef.current.has(activeIncoming.id)) {
+        seenAlarmIdsRef.current.add(activeIncoming.id);
+        setIncomingAlarmEvent(activeIncoming);
+        if (userRef.current?.alarm_sound_enabled !== false) {
+          emergencyAlarm.start();
+          setAlarmPlaying(true);
         }
-      }
-      if (notifRes.ok) {
-        const d = await notifRes.json();
-        setNotifications(d.notifications || []);
-        setUnreadCount(d.unread_count || 0);
+        const isMy = langRef.current === "my";
+        showBrowserEmergencyNotification({
+          title: isMy ? "အရေးပေါ်သတိပေးချက်!" : "EMERGENCY ALERT!",
+          body: isMy
+            ? `${activeIncoming.sender_name} သည် အရေးပေါ် SOS ပေးပို့လိုက်ပါပြီ (${activeIncoming.place_label || "တည်နေရာကြည့်ရန်"})`
+            : `${activeIncoming.sender_name} triggered an Emergency SOS (${activeIncoming.place_label || "View location"})`,
+          url: "/emergency",
+        });
+      } else if (!activeIncoming) {
+        setIncomingAlarmEvent((prev) => {
+          if (prev) {
+            emergencyAlarm.stop();
+            setAlarmPlaying(false);
+          }
+          return null;
+        });
       }
     } catch {
-      // Keep existing state on transient error
+      setRealtimeConnected(false);
     }
   }, []);
 
@@ -208,7 +193,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   }, [refreshAuth, refreshData]);
 
-  // Register web device metadata on login
+  // Register web device metadata once per login
   useEffect(() => {
     if (!user || typeof window === "undefined") return;
     let deviceId = window.localStorage.getItem("nearly_device_id");
@@ -233,91 +218,53 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }).catch(() => {});
   }, [user?.id]);
 
-  // Live Server-Sent Events (SSE) subscription for real-time locations, connections, & SOS alarms
+  // Low-data smart sync: 20s interval when visible + refresh on focus (keeps Netlify usage minimal!)
   useEffect(() => {
     if (!user) {
       setRealtimeConnected(false);
       return;
     }
 
-    let es: EventSource | null = null;
-    let retryTimer: ReturnType<typeof setTimeout> | null = null;
     let closed = false;
+    let es: EventSource | null = null;
 
-    const connect = () => {
-      if (closed) return;
+    // Only open persistent SSE stream on localhost (avoids serverless timeout loops on Netlify)
+    const isLocalHost =
+      typeof window !== "undefined" &&
+      (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
+
+    if (isLocalHost) {
       es = new EventSource("/api/realtime/stream");
       es.onopen = () => setRealtimeConnected(true);
       es.onmessage = (evt) => {
         try {
           const msg = JSON.parse(evt.data);
-          if (msg.type === "location_update") {
+          if (msg.type !== "connected") {
             refreshData();
-          } else if (
-            msg.type === "connection_request" ||
-            msg.type === "connection_updated" ||
-            msg.type === "connection_disconnected" ||
-            msg.type === "notification_created"
-          ) {
-            refreshData();
-          } else if (msg.type === "emergency_triggered") {
-            const event = msg.payload?.event as EmergencyEventView | undefined;
-            refreshData();
-            if (event && !event.is_sender) {
-              setIncomingAlarmEvent(event);
-              if (userRef.current?.alarm_sound_enabled !== false) {
-                emergencyAlarm.start();
-                setAlarmPlaying(true);
-              }
-              const isMy = langRef.current === "my";
-              showBrowserEmergencyNotification({
-                title: isMy ? "အရေးပေါ်သတိပေးချက်!" : "EMERGENCY ALERT!",
-                body: isMy
-                  ? `${event.sender_name} သည် အရေးပေါ် SOS ပေးပို့လိုက်ပါပြီ (${event.place_label || "တည်နေရာကြည့်ရန်"})`
-                  : `${event.sender_name} triggered an Emergency SOS (${event.place_label || "View location"})`,
-                url: "/emergency",
-              });
-            }
-          } else if (msg.type === "emergency_updated") {
-            const event = msg.payload?.event as EmergencyEventView | undefined;
-            refreshData();
-            if (
-              event &&
-              (event.event_status === "cancelled" ||
-                event.event_status === "resolved" ||
-                event.event_status === "acknowledged")
-            ) {
-              setIncomingAlarmEvent((prev) =>
-                prev && prev.id === event.id ? null : prev
-              );
-              emergencyAlarm.stop();
-              setAlarmPlaying(false);
-            }
           }
         } catch {
-          // Ignore malformed event
+          // Ignore
         }
       };
-      es.onerror = () => {
-        setRealtimeConnected(false);
-        es?.close();
-        if (!closed) {
-          retryTimer = setTimeout(connect, 4000);
-        }
-      };
-    };
+    }
 
-    connect();
     const pollTimer = setInterval(() => {
       if (!closed && typeof document !== "undefined" && document.visibilityState === "visible") {
         refreshData();
       }
-    }, 4000);
+    }, 20_000);
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        refreshData();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
       closed = true;
       clearInterval(pollTimer);
-      if (retryTimer) clearTimeout(retryTimer);
+      document.removeEventListener("visibilitychange", onVisibility);
       es?.close();
     };
   }, [user?.id, refreshData]);
@@ -431,7 +378,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     watchIdRef.current = navigator.geolocation.watchPosition(
       (pos) => {
         const now = Date.now();
-        if (now - lastSentAt < 6000) return; // Target moving interval ~6-15s per SRS
+        // Low-data interval (~20s) to conserve Netlify & mobile data
+        if (now - lastSentAt < 20_000) return;
         lastSentAt = now;
         sendLocationPing({
           latitude: pos.coords.latitude,
@@ -443,7 +391,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setGpsError(err.message);
         setGpsTracking(false);
       },
-      { enableHighAccuracy: true, maximumAge: 5000, timeout: 12000 }
+      { enableHighAccuracy: true, maximumAge: 10_000, timeout: 12_000 }
     );
   }, [sendLocationPing]);
 

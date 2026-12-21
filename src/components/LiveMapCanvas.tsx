@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
+import { Maximize2, Minimize2, Minus, Plus } from "lucide-react";
 import type { ConnectedUserLocation, EmergencyEventView, Language, LocationPoint } from "@/lib/types";
 import { formatLocalAndUtc } from "@/lib/i18n";
 
@@ -11,6 +12,7 @@ interface LiveMapCanvasProps {
   connectedLocations: ConnectedUserLocation[];
   activeEmergencies: EmergencyEventView[];
   focusUserId?: string | null;
+  focusTrigger?: number;
   language: Language;
   fitTrigger: number;
 }
@@ -40,21 +42,35 @@ export default function LiveMapCanvas({
   connectedLocations,
   activeEmergencies,
   focusUserId,
+  focusTrigger = 0,
   language,
   fitTrigger,
 }: LiveMapCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
+  const markersByUserRef = useRef<Map<string, L.Marker>>(new Map());
   const hasFittedInitialRef = useRef(false);
+  const lastFitTriggerRef = useRef(0);
+  const lastFocusedKeyRef = useRef<string>("");
 
+  const [expanded, setExpanded] = useState(false);
+
+  // Initialize Leaflet map once with full zoom/touch/wheel controls
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
     const map = L.map(containerRef.current, {
-      center: [15.3, 98.5], // Centered nicely between Yangon & Bangkok initially
+      center: [15.3, 98.5],
       zoom: 6,
-      zoomControl: true,
+      minZoom: 2,
+      maxZoom: 19,
+      zoomControl: false, // We provide crisp custom zoom + expand buttons
+      scrollWheelZoom: true,
+      touchZoom: true,
+      doubleClickZoom: true,
+      boxZoom: true,
+      dragging: true,
     });
 
     const osmLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -99,12 +115,25 @@ export default function LiveMapCanvas({
     };
   }, []);
 
+  // Recalculate Leaflet container dimensions whenever fullscreen/expanded toggles
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const timer = setTimeout(() => {
+      map.invalidateSize({ animate: false });
+    }, 120);
+    return () => clearTimeout(timer);
+  }, [expanded]);
+
+  // Update markers WITHOUT hijacking the user's current zoom/pan position
   useEffect(() => {
     const map = mapRef.current;
     const layer = layerGroupRef.current;
     if (!map || !layer) return;
 
     layer.clearLayers();
+    markersByUserRef.current.clear();
+
     const boundsPoints: L.LatLngExpression[] = [];
     const sosUserIds = new Set(
       activeEmergencies
@@ -127,6 +156,7 @@ export default function LiveMapCanvas({
         </div>`
       );
       marker.addTo(layer);
+      markersByUserRef.current.set("self", marker);
 
       if (myLocation.accuracy) {
         L.circle(pos, {
@@ -168,6 +198,7 @@ export default function LiveMapCanvas({
         </div>`
       );
       marker.addTo(layer);
+      markersByUserRef.current.set(peer.user_id, marker);
 
       if (peer.accuracy) {
         L.circle(pos, {
@@ -178,27 +209,127 @@ export default function LiveMapCanvas({
           weight: 1,
         }).addTo(layer);
       }
+    }
 
-      if (focusUserId && focusUserId === peer.user_id) {
-        map.setView(pos, 13, { animate: true });
-        marker.openPopup();
+    // Only auto-focus ONCE per user selection so the user can freely zoom in/out up to zoom 19!
+    const focusKey = focusUserId ? `${focusUserId}:${focusTrigger}` : "";
+    if (focusUserId && focusKey !== lastFocusedKeyRef.current) {
+      const targetMarker = markersByUserRef.current.get(focusUserId);
+      if (targetMarker) {
+        lastFocusedKeyRef.current = focusKey;
+        hasFittedInitialRef.current = true;
+        map.setView(targetMarker.getLatLng(), 16, { animate: true });
+        targetMarker.openPopup();
+        return;
       }
     }
 
-    if (!focusUserId && boundsPoints.length > 0 && (!hasFittedInitialRef.current || fitTrigger > 0)) {
+    // Only fit all bounds on initial load or when the user explicitly clicks "Fit All Markers"
+    const shouldFit =
+      boundsPoints.length > 0 &&
+      (!hasFittedInitialRef.current || fitTrigger !== lastFitTriggerRef.current);
+
+    if (shouldFit) {
       hasFittedInitialRef.current = true;
+      lastFitTriggerRef.current = fitTrigger;
       if (boundsPoints.length === 1) {
-        map.setView(boundsPoints[0], 13, { animate: true });
+        map.setView(boundsPoints[0], 15, { animate: true });
       } else {
-        map.fitBounds(L.latLngBounds(boundsPoints), { padding: [55, 55], maxZoom: 13 });
+        map.fitBounds(L.latLngBounds(boundsPoints), { padding: [55, 55], maxZoom: 15 });
       }
     }
-  }, [myLocation, myName, connectedLocations, activeEmergencies, focusUserId, language, fitTrigger]);
+  }, [
+    myLocation,
+    myName,
+    connectedLocations,
+    activeEmergencies,
+    focusUserId,
+    focusTrigger,
+    language,
+    fitTrigger,
+  ]);
+
+  const handleZoomIn = () => {
+    mapRef.current?.zoomIn();
+  };
+
+  const handleZoomOut = () => {
+    mapRef.current?.zoomOut();
+  };
 
   return (
     <div
-      ref={containerRef}
-      className="h-[440px] w-full rounded-2xl border border-slate-200 bg-slate-100 shadow-inner sm:h-[520px]"
-    />
+      className={
+        expanded
+          ? "fixed inset-0 z-[80] flex flex-col bg-slate-900/95 p-2 sm:p-4"
+          : "relative"
+      }
+    >
+      {/* Custom High-Visibility Zoom & Expand Controls */}
+      <div className="absolute left-4 top-4 z-[30] flex flex-col gap-2">
+        <button
+          type="button"
+          onClick={handleZoomIn}
+          title={language === "my" ? "မြေပုံချဲ့ရန် (+)" : "Zoom In (+)"}
+          aria-label="Zoom In"
+          className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-900 shadow-md transition hover:bg-teal-50 hover:text-teal-800 active:scale-95"
+        >
+          <Plus className="h-5 w-5" />
+        </button>
+        <button
+          type="button"
+          onClick={handleZoomOut}
+          title={language === "my" ? "မြေပုံချုံ့ရန် (-)" : "Zoom Out (-)"}
+          aria-label="Zoom Out"
+          className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-900 shadow-md transition hover:bg-teal-50 hover:text-teal-800 active:scale-95"
+        >
+          <Minus className="h-5 w-5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => setExpanded((prev) => !prev)}
+          title={
+            expanded
+              ? language === "my"
+                ? "ပုံမှန်အရွယ်ပြန်ချုံ့ရန်"
+                : "Exit Fullscreen"
+              : language === "my"
+                ? "မြေပုံကို အပြည့်ချဲ့ကြည့်ရန်"
+                : "Expand Fullscreen Map"
+          }
+          aria-label={expanded ? "Exit Fullscreen" : "Expand Map"}
+          className="flex h-10 w-10 items-center justify-center rounded-xl border border-teal-300 bg-teal-700 text-white shadow-md transition hover:bg-teal-800 active:scale-95"
+        >
+          {expanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+        </button>
+      </div>
+
+      {expanded && (
+        <div className="mb-2 flex items-center justify-between px-1 text-white">
+          <span className="text-xs font-bold">
+            {language === "my"
+              ? "ကမ္ဘာ့တိုက်ရိုက်မြေပုံ (လက်ချောင်းဖြင့် သို့မဟုတ် +/- ခလုတ်ဖြင့် အနီးကပ်ချဲ့ကြည့်နိုင်ပါသည်)"
+              : "Fullscreen Live Map (Pinch, scroll, or tap + / - to zoom in closely)"}
+          </span>
+          <button
+            type="button"
+            onClick={() => setExpanded(false)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-bold text-slate-900 hover:bg-slate-100"
+          >
+            <Minimize2 className="h-3.5 w-3.5" />
+            {language === "my" ? "ပိတ်ရန်" : "Close Fullscreen"}
+          </button>
+        </div>
+      )}
+
+      <div
+        ref={containerRef}
+        className={
+          expanded
+            ? "flex-1 w-full rounded-2xl border border-slate-700 bg-slate-100 shadow-2xl"
+            : "h-[460px] w-full rounded-2xl border border-slate-200 bg-slate-100 shadow-inner sm:h-[560px]"
+        }
+      />
+    </div>
   );
 }

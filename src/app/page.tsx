@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import { LanguageToggle } from "@/components/LanguageToggle";
+import { AboutWebsiteBar } from "@/components/AboutWebsiteBar";
 
 export default function LandingPage() {
   const { user, language, t, refreshAuth, refreshData } = useApp();
@@ -34,68 +35,24 @@ export default function LandingPage() {
 
   const icons = [MapPin, ShieldAlert, Lock, Globe];
 
-  const plans = [
-    {
-      name: "Free",
-      price: "$0",
-      period: "/mo",
-      highlight: false,
-      features:
-        language === "my"
-          ? [
-              "အခြေခံ အကောင့်နှင့် ၁-၁ ချိတ်ဆက်မှု",
-              "တိုက်ရိုက်တည်နေရာ မျှဝေမှု",
-              "အရေးပေါ် SOS သတိပေးချက် ပို့/လက်ခံ",
-              "မြန်မာနှင့် အင်္ဂလိပ် နှစ်ဘာသာ",
-            ]
-          : [
-              "Basic account & 1-to-1 trusted connection",
-              "Global live location sharing",
-              "Full Emergency SOS sending & reception",
-              "Myanmar & English bilingual UI",
-            ],
-    },
-    {
-      name: "Premium",
-      price: "$4.99",
-      period: "/mo",
-      highlight: true,
-      features:
-        language === "my"
-          ? [
-              "လူ ၅ ဦးအထိ ချိတ်ဆက်နိုင်မှု",
-              "တည်နေရာမှတ်တမ်း ရက် ၃၀ အထိ",
-              "စက်ပစ္စည်းစီမံခန့်ခွဲမှုနှင့် အဆင့်မြင့်လုံခြုံရေး",
-              "ဦးစားပေး အသိပေးချက်စနစ်",
-            ]
-          : [
-              "Up to 5 trusted connections",
-              "Extended configurable location history",
-              "Advanced safety & device controls",
-              "Priority SOS delivery telemetry",
-            ],
-    },
-    {
-      name: "Family",
-      price: "$9.99",
-      period: "/mo",
-      highlight: false,
-      features:
-        language === "my"
-          ? [
-              "မိသားစုဝင် ၁၀ ဦးအထိ ချိတ်ဆက်မှု",
-              "အဖွဲ့လိုက် အရေးပေါ် SOS ချိတ်ဆက်မှု",
-              "မိသားစု တည်နေရာ ဒက်ရှ်ဘုတ်",
-              "နိုင်ငံတကာ ခရီးသွား လုံခြုံရေးအထောက်အကူ",
-            ]
-          : [
-              "Up to 10 family members",
-              "Shared group emergency contacts",
-              "Family safety dashboard",
-              "Built for international households",
-            ],
-    },
-  ];
+  const freeFeatures =
+    language === "my"
+      ? [
+          "အခမဲ့ အကောင့်ဖွင့်ပြီး ယုံကြည်ရသူများနှင့် ချိတ်ဆက်နိုင်မှု",
+          "ကမ္ဘာအနှံ့ တိုက်ရိုက်တည်နေရာ မျှဝေမှုနှင့် အနီးကပ်မြေပုံချဲ့ကြည့်နိုင်မှု",
+          "အရေးပေါ် SOS သတိပေးချက်နှင့် အချက်ပေးသံ အပြည့်အစုံ",
+          "ဖုန်းစခရင်ပိတ်ထားချိန် (PWA + Notifications) အသိပေးချက် လက်ခံနိုင်မှု",
+          "မြန်မာနှင့် အင်္ဂလိပ် နှစ်ဘာသာ အပြည့်အစုံ",
+          "ငွေပေးချေရန် မလိုပါ — တည်နေရာဒေတာကို မည်သည့်အခါမျှ မရောင်းချပါ",
+        ]
+      : [
+          "Free account with trusted family & friend connections",
+          "Worldwide live GPS sharing with zoomable & fullscreen map",
+          "Full Emergency SOS alerts and audible recipient alarms",
+          "Installable PWA with notifications when phone screen is locked/off",
+          "Complete Myanmar (မြန်မာ) & English bilingual interface",
+          "No paid plans or fees — location data is never sold",
+        ];
 
   return (
     <div className={`min-h-screen bg-slate-50 ${language === "my" ? "lang-my" : ""}`}>
@@ -143,10 +100,15 @@ export default function LandingPage() {
         </div>
       </header>
 
+      {/* About Website & Screen-Off Guide Bar */}
+      <div className="mx-auto max-w-6xl px-4 pt-4 sm:px-6">
+        <AboutWebsiteBar defaultOpen />
+      </div>
+
       {/* Hero */}
-      <section className="relative overflow-hidden bg-gradient-to-b from-slate-950 via-slate-900 to-teal-950 text-white">
+      <section className="relative mt-4 overflow-hidden bg-gradient-to-b from-slate-950 via-slate-900 to-teal-950 text-white">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(20,184,166,0.22),transparent_45%),radial-gradient(circle_at_80%_75%,rgba(225,29,72,0.18),transparent_45%)]" />
-        <div className="relative mx-auto grid max-w-6xl gap-10 px-4 py-16 sm:px-6 lg:grid-cols-12 lg:items-center lg:py-24">
+        <div className="relative mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 lg:grid-cols-12 lg:items-center lg:py-20">
           <div className="lg:col-span-7 space-y-6">
             <div className="inline-flex items-center gap-2 rounded-full border border-teal-400/30 bg-teal-500/15 px-3.5 py-1.5 text-xs font-semibold text-teal-200">
               <Sparkles className="h-3.5 w-3.5" />
@@ -183,7 +145,7 @@ export default function LandingPage() {
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-2 text-xs font-bold text-emerald-300">
                   <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 animate-pulse" />
-                  LIVE CROSS-BORDER CONNECTION
+                  100% FREE GLOBAL SAFETY
                 </span>
                 <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold">
                   UTC+6:30 / UTC+7
@@ -256,54 +218,50 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Plans */}
+      {/* 100% Free Version Only */}
       <section className="border-t border-slate-200 bg-white py-16">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <div className="text-center max-w-2xl mx-auto">
-            <h2 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">
-              {t.landing.plansTitle}
-            </h2>
-            <p className="mt-2 text-sm text-slate-600">{t.landing.plansSubtitle}</p>
-          </div>
-
-          <div className="mt-10 grid gap-6 md:grid-cols-3">
-            {plans.map((p) => (
-              <div
-                key={p.name}
-                className={`rounded-2xl border p-6 ${
-                  p.highlight
-                    ? "border-teal-600 bg-teal-50/40 shadow-md ring-1 ring-teal-600"
-                    : "border-slate-200 bg-white shadow-xs"
-                }`}
-              >
-                <h3 className="text-lg font-extrabold text-slate-900">{p.name}</h3>
-                <div className="mt-2 flex items-baseline gap-1">
-                  <span className="text-3xl font-extrabold text-slate-900">{p.price}</span>
-                  <span className="text-sm text-slate-500">{p.period}</span>
-                </div>
-                <ul className="mt-5 space-y-2.5 text-sm text-slate-700">
-                  {p.features.map((f) => (
-                    <li key={f} className="flex items-start gap-2">
-                      <Check className="mt-0.5 h-4 w-4 shrink-0 text-teal-600" />
-                      <span>{f}</span>
-                    </li>
-                  ))}
-                </ul>
-                <Link
-                  href="/auth/register"
-                  className={`mt-6 block w-full rounded-xl py-2.5 text-center text-sm font-bold transition ${
-                    p.highlight
-                      ? "bg-teal-700 text-white hover:bg-teal-800"
-                      : "border border-slate-300 bg-white text-slate-900 hover:bg-slate-50"
-                  }`}
-                >
-                  {t.landing.ctaPrimary}
-                </Link>
+        <div className="mx-auto max-w-3xl px-4 sm:px-6">
+          <div className="rounded-3xl border-2 border-teal-600 bg-teal-50/40 p-8 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <span className="inline-block rounded-full bg-teal-700 px-3 py-1 text-xs font-bold text-white">
+                  {language === "my" ? "အခမဲ့ဗားရှင်း (FREE VERSION)" : "100% FREE VERSION"}
+                </span>
+                <h2 className="mt-2 text-2xl font-extrabold text-slate-900">
+                  {language === "my"
+                    ? "အားလုံးအတွက် အခမဲ့ ကိုယ်ရေးလုံခြုံရေး"
+                    : "Free Personal Safety for Everyone"}
+                </h2>
               </div>
-            ))}
+              <div className="text-right">
+                <span className="text-4xl font-extrabold text-teal-800">$0</span>
+                <span className="block text-xs font-semibold text-slate-500">
+                  {language === "my" ? "အမြဲတမ်း အခမဲ့" : "Free forever"}
+                </span>
+              </div>
+            </div>
+
+            <ul className="mt-6 grid gap-3 sm:grid-cols-2 text-sm text-slate-700">
+              {freeFeatures.map((f) => (
+                <li key={f} className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-teal-600" />
+                  <span>{f}</span>
+                </li>
+              ))}
+            </ul>
+
+            <div className="mt-7 flex flex-wrap gap-3">
+              <Link
+                href={user ? "/dashboard" : "/auth/register"}
+                className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-6 py-3 text-sm font-bold text-white hover:bg-teal-800"
+              >
+                {user ? t.landing.ctaDashboard : t.landing.ctaPrimary}
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
           </div>
 
-          <p className="mt-10 rounded-xl border border-amber-200 bg-amber-50 p-4 text-center text-xs font-medium text-amber-900">
+          <p className="mt-8 rounded-xl border border-amber-200 bg-amber-50 p-4 text-center text-xs font-medium text-amber-900">
             {t.landing.limitationsNote}
           </p>
         </div>

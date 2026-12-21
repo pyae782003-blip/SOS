@@ -34,12 +34,8 @@ export async function POST(request: NextRequest) {
   const invitationType = parsed.success ? parsed.data.invitation_type : "qr";
   const ttlMinutes = parsed.success ? parsed.data.ttl_minutes : 15;
 
-  const sub = await dbGet<{ plan_id: string }>(
-    "SELECT plan_id FROM subscriptions WHERE user_id = ?",
-    [auth.user.id]
-  );
-  const plan = sub?.plan_id ?? "free";
-  const limit = plan === "family" ? 10 : plan === "premium" ? 5 : 2;
+  // 100% Free version: generous limit of up to 10 trusted connections per account
+  const limit = 10;
   const activeCountRow = await dbGet<{ cnt: number | string }>(
     `SELECT COUNT(*) as cnt FROM connections
      WHERE (requester_id = ? OR recipient_id = ?) AND connection_status = 'active'`,
@@ -49,7 +45,7 @@ export async function POST(request: NextRequest) {
   if (Number(activeCountRow?.cnt || 0) >= limit) {
     return NextResponse.json(
       {
-        error: `Your ${plan} plan supports up to ${limit} active connections. Upgrade in Settings for more.`,
+        error: `Maximum of ${limit} active trusted connections reached. Disconnect an old connection first.`,
       },
       { status: 403 }
     );

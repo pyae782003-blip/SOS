@@ -17,6 +17,7 @@ import {
 import { useApp } from "./AppProvider";
 import { LanguageToggle } from "./LanguageToggle";
 import { EmergencyAlarmOverlay } from "./EmergencyAlarmOverlay";
+import { AboutWebsiteBar } from "./AboutWebsiteBar";
 
 export function AppShell({
   children,
@@ -182,7 +183,10 @@ export function AppShell({
 
       {/* Main Content */}
       <main className="pb-24 lg:pb-10 lg:pl-64">
-        <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">{children}</div>
+        <div className="mx-auto max-w-6xl space-y-5 px-4 py-5 sm:px-6 lg:px-8">
+          <AboutWebsiteBar />
+          {children}
+        </div>
       </main>
 
       {/* Mobile Bottom Nav (SRS Section 23.3: Home, Map, Connections, Emergency, Notifications/Settings) */}
