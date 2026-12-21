@@ -1,0 +1,17 @@
+{
+  "name": "NEARLY – Global Personal Safety",
+  "short_name": "NEARLY",
+  "description": "Global personal safety, live location sharing, and Emergency SOS in Myanmar and English.",
+  "start_url": "/dashboard",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f766e",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

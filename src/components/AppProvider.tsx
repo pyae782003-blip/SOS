@@ -1,0 +1,495 @@
+"use client";
+
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { dictionaries, type Dictionary } from "@/lib/i18n";
+import { emergencyAlarm, showBrowserEmergencyNotification } from "@/lib/alarm";
+import type {
+  ConnectedUserLocation,
+  ConnectionView,
+  EmergencyEventView,
+  Language,
+  LocationPoint,
+  NotificationItem,
+  PublicUser,
+  SubscriptionView,
+} from "@/lib/types";
+
+interface SessionItem {
+  id: string;
+  device_label: string;
+  ip_address: string | null;
+  created_at: string;
+  last_seen_at: string;
+  expires_at: string;
+}
+
+interface AppContextValue {
+  user: PublicUser | null;
+  subscription: SubscriptionView | null;
+  sessions: SessionItem[];
+  loading: boolean;
+  language: Language;
+  t: Dictionary;
+  setLanguage: (lang: Language) => Promise<void>;
+  refreshAuth: () => Promise<PublicUser | null>;
+  refreshData: () => Promise<void>;
+  logout: () => Promise<void>;
+  connections: ConnectionView[];
+  connectedLocations: ConnectedUserLocation[];
+  myLocation: LocationPoint | null;
+  emergencies: EmergencyEventView[];
+  notifications: NotificationItem[];
+  unreadCount: number;
+  realtimeConnected: boolean;
+  gpsTracking: boolean;
+  gpsError: string | null;
+  startGpsTracking: () => void;
+  stopGpsTracking: () => void;
+  sendLocationPing: (coords?: {
+    latitude: number;
+    longitude: number;
+    accuracy?: number;
+    place_label?: string;
+  }) => Promise<boolean>;
+  incomingAlarmEvent: EmergencyEventView | null;
+  dismissAlarmOverlay: () => void;
+  silenceAlarm: () => void;
+  alarmPlaying: boolean;
+  triggerSos: (note?: string) => Promise<EmergencyEventView | null>;
+}
+
+const AppContext = createContext<AppContextValue | null>(null);
+
+export function AppProvider({ children }: { children: React.ReactNode }) {
+  const [user, setUser] = useState<PublicUser | null>(null);
+  const [subscription, setSubscription] = useState<SubscriptionView | null>(null);
+  const [sessions, setSessions] = useState<SessionItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [language, setLanguageState] = useState<Language>("en");
+
+  const [connections, setConnections] = useState<ConnectionView[]>([]);
+  const [connectedLocations, setConnectedLocations] = useState<ConnectedUserLocation[]>([]);
+  const [myLocation, setMyLocation] = useState<LocationPoint | null>(null);
+  const [emergencies, setEmergencies] = useState<EmergencyEventView[]>([]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [realtimeConnected, setRealtimeConnected] = useState(false);
+
+  const [gpsTracking, setGpsTracking] = useState(false);
+  const [gpsError, setGpsError] = useState<string | null>(null);
+  const watchIdRef = useRef<number | null>(null);
+
+  const [incomingAlarmEvent, setIncomingAlarmEvent] = useState<EmergencyEventView | null>(null);
+  const [alarmPlaying, setAlarmPlaying] = useState(false);
+  const langRef = useRef<Language>("en");
+  const userRef = useRef<PublicUser | null>(null);
+
+  useEffect(() => {
+    langRef.current = language;
+  }, [language]);
+
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
+
+  // Register PWA Service Worker
+  useEffect(() => {
+    if (typeof window !== "undefined" && "serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+    if (typeof window !== "undefined") {
+      const saved = window.localStorage.getItem("nearly_lang");
+      if (saved === "en" || saved === "my") {
+        setLanguageState(saved);
+      }
+    }
+  }, []);
+
+  const refreshData = useCallback(async () => {
+    try {
+      const [connRes, locRes, myLocRes, emRes, notifRes] = await Promise.all([
+        fetch("/api/connections"),
+        fetch("/api/location/connected-users"),
+        fetch("/api/location/latest"),
+        fetch("/api/emergency/events"),
+        fetch("/api/notifications"),
+      ]);
+
+      if (connRes.ok) {
+        const d = await connRes.json();
+        setConnections(d.connections || []);
+      }
+      if (locRes.ok) {
+        const d = await locRes.json();
+        setConnectedLocations(d.connected_users || []);
+      }
+      if (myLocRes.ok) {
+        const d = await myLocRes.json();
+        setMyLocation(d.location || null);
+      }
+      if (emRes.ok) {
+        const d = await emRes.json();
+        setEmergencies(d.events || []);
+      }
+      if (notifRes.ok) {
+        const d = await notifRes.json();
+        setNotifications(d.notifications || []);
+        setUnreadCount(d.unread_count || 0);
+      }
+    } catch {
+      // Keep existing state on transient error
+    }
+  }, []);
+
+  const refreshAuth = useCallback(async (): Promise<PublicUser | null> => {
+    try {
+      const res = await fetch("/api/auth/me", { cache: "no-store" });
+      if (!res.ok) {
+        setUser(null);
+        setLoading(false);
+        return null;
+      }
+      const data = await res.json();
+      setUser(data.user || null);
+      setSubscription(data.subscription || null);
+      setSessions(data.sessions || []);
+      if (data.user?.preferred_language) {
+        setLanguageState(data.user.preferred_language);
+        if (typeof window !== "undefined") {
+          window.localStorage.setItem("nearly_lang", data.user.preferred_language);
+        }
+      }
+      setLoading(false);
+      return data.user || null;
+    } catch {
+      setLoading(false);
+      return null;
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshAuth().then((u) => {
+      if (u) refreshData();
+    });
+  }, [refreshAuth, refreshData]);
+
+  // Register web device metadata on login
+  useEffect(() => {
+    if (!user || typeof window === "undefined") return;
+    let deviceId = window.localStorage.getItem("nearly_device_id");
+    if (!deviceId) {
+      deviceId = `web-${Math.random().toString(36).slice(2, 12)}`;
+      window.localStorage.setItem("nearly_device_id", deviceId);
+    }
+    const notifPerm =
+      "Notification" in window ? Notification.permission : "default";
+    fetch("/api/notifications/register-device", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        device_name: navigator.userAgent.includes("Mobile")
+          ? "Mobile Web Browser"
+          : "Desktop Web Browser",
+        platform: "web",
+        device_identifier: deviceId,
+        notification_permission: notifPerm,
+        location_permission: "prompt",
+      }),
+    }).catch(() => {});
+  }, [user?.id]);
+
+  // Live Server-Sent Events (SSE) subscription for real-time locations, connections, & SOS alarms
+  useEffect(() => {
+    if (!user) {
+      setRealtimeConnected(false);
+      return;
+    }
+
+    let es: EventSource | null = null;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let closed = false;
+
+    const connect = () => {
+      if (closed) return;
+      es = new EventSource("/api/realtime/stream");
+      es.onopen = () => setRealtimeConnected(true);
+      es.onmessage = (evt) => {
+        try {
+          const msg = JSON.parse(evt.data);
+          if (msg.type === "location_update") {
+            refreshData();
+          } else if (
+            msg.type === "connection_request" ||
+            msg.type === "connection_updated" ||
+            msg.type === "connection_disconnected" ||
+            msg.type === "notification_created"
+          ) {
+            refreshData();
+          } else if (msg.type === "emergency_triggered") {
+            const event = msg.payload?.event as EmergencyEventView | undefined;
+            refreshData();
+            if (event && !event.is_sender) {
+              setIncomingAlarmEvent(event);
+              if (userRef.current?.alarm_sound_enabled !== false) {
+                emergencyAlarm.start();
+                setAlarmPlaying(true);
+              }
+              const isMy = langRef.current === "my";
+              showBrowserEmergencyNotification({
+                title: isMy ? "အရေးပေါ်သတိပေးချက်!" : "EMERGENCY ALERT!",
+                body: isMy
+                  ? `${event.sender_name} သည် အရေးပေါ် SOS ပေးပို့လိုက်ပါပြီ (${event.place_label || "တည်နေရာကြည့်ရန်"})`
+                  : `${event.sender_name} triggered an Emergency SOS (${event.place_label || "View location"})`,
+                url: "/emergency",
+              });
+            }
+          } else if (msg.type === "emergency_updated") {
+            const event = msg.payload?.event as EmergencyEventView | undefined;
+            refreshData();
+            if (
+              event &&
+              (event.event_status === "cancelled" ||
+                event.event_status === "resolved" ||
+                event.event_status === "acknowledged")
+            ) {
+              setIncomingAlarmEvent((prev) =>
+                prev && prev.id === event.id ? null : prev
+              );
+              emergencyAlarm.stop();
+              setAlarmPlaying(false);
+            }
+          }
+        } catch {
+          // Ignore malformed event
+        }
+      };
+      es.onerror = () => {
+        setRealtimeConnected(false);
+        es?.close();
+        if (!closed) {
+          retryTimer = setTimeout(connect, 4000);
+        }
+      };
+    };
+
+    connect();
+    return () => {
+      closed = true;
+      if (retryTimer) clearTimeout(retryTimer);
+      es?.close();
+    };
+  }, [user?.id, refreshData]);
+
+  const setLanguage = useCallback(
+    async (lang: Language) => {
+      setLanguageState(lang);
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem("nearly_lang", lang);
+      }
+      if (user) {
+        await fetch("/api/users/language", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ preferred_language: lang }),
+        }).catch(() => {});
+        setUser((prev) => (prev ? { ...prev, preferred_language: lang } : null));
+      }
+    },
+    [user]
+  );
+
+  const logout = useCallback(async () => {
+    emergencyAlarm.stop();
+    setAlarmPlaying(false);
+    setIncomingAlarmEvent(null);
+    if (watchIdRef.current !== null && typeof navigator !== "undefined") {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+      setGpsTracking(false);
+    }
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    setUser(null);
+    setConnections([]);
+    setConnectedLocations([]);
+    setEmergencies([]);
+    setNotifications([]);
+  }, []);
+
+  const sendLocationPing = useCallback(
+    async (coords?: {
+      latitude: number;
+      longitude: number;
+      accuracy?: number;
+      place_label?: string;
+    }): Promise<boolean> => {
+      const postLoc = async (payload: {
+        latitude: number;
+        longitude: number;
+        accuracy?: number;
+        speed?: number | null;
+        heading?: number | null;
+        place_label?: string;
+      }) => {
+        const res = await fetch("/api/location/update", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setMyLocation(data.location);
+          setGpsError(null);
+          return true;
+        }
+        return false;
+      };
+
+      if (coords) {
+        return postLoc(coords);
+      }
+
+      if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+        setGpsError("Geolocation is not supported in this browser.");
+        return false;
+      }
+
+      return new Promise((resolve) => {
+        navigator.geolocation.getCurrentPosition(
+          async (pos) => {
+            const ok = await postLoc({
+              latitude: pos.coords.latitude,
+              longitude: pos.coords.longitude,
+              accuracy: pos.coords.accuracy,
+              speed: pos.coords.speed,
+              heading: pos.coords.heading,
+            });
+            resolve(ok);
+          },
+          (err) => {
+            setGpsError(err.message || "Unable to read GPS location.");
+            resolve(false);
+          },
+          { enableHighAccuracy: true, timeout: 10000 }
+        );
+      });
+    },
+    []
+  );
+
+  const startGpsTracking = useCallback(() => {
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+      setGpsError("Geolocation is unavailable on this browser.");
+      return;
+    }
+    if (watchIdRef.current !== null) return;
+    setGpsTracking(true);
+    setGpsError(null);
+
+    let lastSentAt = 0;
+    watchIdRef.current = navigator.geolocation.watchPosition(
+      (pos) => {
+        const now = Date.now();
+        if (now - lastSentAt < 6000) return; // Target moving interval ~6-15s per SRS
+        lastSentAt = now;
+        sendLocationPing({
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+          accuracy: pos.coords.accuracy,
+        });
+      },
+      (err) => {
+        setGpsError(err.message);
+        setGpsTracking(false);
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 12000 }
+    );
+  }, [sendLocationPing]);
+
+  const stopGpsTracking = useCallback(() => {
+    if (watchIdRef.current !== null && typeof navigator !== "undefined") {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
+    setGpsTracking(false);
+  }, []);
+
+  const silenceAlarm = useCallback(() => {
+    emergencyAlarm.stop();
+    setAlarmPlaying(false);
+  }, []);
+
+  const dismissAlarmOverlay = useCallback(() => {
+    emergencyAlarm.stop();
+    setAlarmPlaying(false);
+    setIncomingAlarmEvent(null);
+  }, []);
+
+  const triggerSos = useCallback(
+    async (note?: string): Promise<EmergencyEventView | null> => {
+      let coords: { latitude?: number; longitude?: number } = {};
+      if (myLocation) {
+        coords = { latitude: myLocation.latitude, longitude: myLocation.longitude };
+      }
+      const res = await fetch("/api/emergency/trigger", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          emergency_type: "sos",
+          message: note || null,
+          ...coords,
+        }),
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      await refreshData();
+      return data.event || null;
+    },
+    [myLocation, refreshData]
+  );
+
+  const t = dictionaries[language];
+
+  return (
+    <AppContext.Provider
+      value={{
+        user,
+        subscription,
+        sessions,
+        loading,
+        language,
+        t,
+        setLanguage,
+        refreshAuth,
+        refreshData,
+        logout,
+        connections,
+        connectedLocations,
+        myLocation,
+        emergencies,
+        notifications,
+        unreadCount,
+        realtimeConnected,
+        gpsTracking,
+        gpsError,
+        startGpsTracking,
+        stopGpsTracking,
+        sendLocationPing,
+        incomingAlarmEvent,
+        dismissAlarmOverlay,
+        silenceAlarm,
+        alarmPlaying,
+        triggerSos,
+      }}
+    >
+      {children}
+    </AppContext.Provider>
+  );
+}
+
+export function useApp() {
+  const ctx = useContext(AppContext);
+  if (!ctx) {
+    throw new Error("useApp must be used inside AppProvider");
+  }
+  return ctx;
+}
