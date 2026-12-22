@@ -122,24 +122,51 @@ function ConnectionsContent() {
     }
   };
 
+  const [actionBusyId, setActionBusyId] = useState<string | null>(null);
+
   const handleApprove = async (connectionId: string) => {
-    const res = await fetch("/api/connections/approve", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ connection_id: connectionId }),
-    });
-    if (res.ok) {
-      await refreshData();
+    setActionBusyId(connectionId);
+    setStatusMsg(null);
+    try {
+      const res = await fetch("/api/connections/approve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ connection_id: connectionId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setStatusMsg({ type: "ok", text: data.message || "Connection approved." });
+        await refreshData();
+      } else {
+        setStatusMsg({ type: "err", text: data.error || "Could not approve connection." });
+      }
+    } catch {
+      setStatusMsg({ type: "err", text: "Network error while approving connection." });
+    } finally {
+      setActionBusyId(null);
     }
   };
 
   const handleReject = async (connectionId: string) => {
-    await fetch("/api/connections/reject", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ connection_id: connectionId }),
-    });
-    await refreshData();
+    setActionBusyId(connectionId);
+    setStatusMsg(null);
+    try {
+      const res = await fetch("/api/connections/reject", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ connection_id: connectionId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        await refreshData();
+      } else {
+        setStatusMsg({ type: "err", text: data.error || "Could not reject request." });
+      }
+    } catch {
+      setStatusMsg({ type: "err", text: "Network error while rejecting request." });
+    } finally {
+      setActionBusyId(null);
+    }
   };
 
   const handleUpdatePermission = async (
@@ -303,17 +330,19 @@ function ConnectionsContent() {
                   {conn.direction === "incoming" && (
                     <button
                       type="button"
+                      disabled={actionBusyId === conn.id}
                       onClick={() => handleApprove(conn.id)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
                     >
                       <UserCheck className="h-4 w-4" />
-                      {t.connections.approve}
+                      {actionBusyId === conn.id ? "..." : t.connections.approve}
                     </button>
                   )}
                   <button
                     type="button"
+                    disabled={actionBusyId === conn.id}
                     onClick={() => handleReject(conn.id)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
                   >
                     <X className="h-4 w-4" />
                     {t.connections.reject}

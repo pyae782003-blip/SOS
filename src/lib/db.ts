@@ -17,16 +17,27 @@ const globalForDb = globalThis as unknown as {
 };
 
 export function getPostgresUrl(): string | null {
-  return (
+  const direct =
     process.env.POSTGRES_URL ||
     process.env.DATABASE_URL ||
     process.env.POSTGRES_PRISMA_URL ||
     process.env.POSTGRES_URL_NON_POOLING ||
     process.env.DATABASE_URL_UNPOOLED ||
     process.env.NEON_DATABASE_URL ||
-    process.env.NETLIFY_DB_URL ||
-    null
-  );
+    process.env.NETLIFY_DB_URL;
+  if (direct) return direct;
+
+  // Also detect custom-prefixed Vercel Storage / Neon env vars (e.g. STORAGE_DATABASE_URL, SOS_POSTGRES_URL)
+  for (const [key, val] of Object.entries(process.env)) {
+    if (
+      val &&
+      (key.endsWith("_DATABASE_URL") || key.endsWith("_POSTGRES_URL") || key.endsWith("_DB_URL")) &&
+      (val.startsWith("postgres://") || val.startsWith("postgresql://"))
+    ) {
+      return val;
+    }
+  }
+  return null;
 }
 
 export function isPostgresMode(): boolean {
