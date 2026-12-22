@@ -53,14 +53,20 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const existing = await dbGet<{ id: string }>("SELECT id FROM users WHERE email = ?", [
-    data.email,
-  ]);
+  const existing = await dbGet<{ id: string; account_status: string }>(
+    "SELECT id, account_status FROM users WHERE email = ?",
+    [data.email]
+  );
   if (existing) {
-    return NextResponse.json(
-      { error: "An account with this email already exists." },
-      { status: 409 }
-    );
+    if (existing.account_status === "deleted") {
+      // Allow users who previously deleted their account to register cleanly again
+      await dbRun("DELETE FROM users WHERE id = ?", [existing.id]);
+    } else {
+      return NextResponse.json(
+        { error: "An account with this email already exists." },
+        { status: 409 }
+      );
+    }
   }
 
   const userId = generateId();

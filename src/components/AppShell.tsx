@@ -26,9 +26,14 @@ export function AppShell({
   children: React.ReactNode;
   requireAdmin?: boolean;
 }) {
-  const { user, loading, language, t, logout, unreadCount, realtimeConnected } = useApp();
+  const { user, loading, language, t, logout, unreadCount, realtimeConnected, storageMode } = useApp();
   const pathname = usePathname();
   const router = useRouter();
+  const isRemoteWithoutDb =
+    storageMode === "sqlite_local" &&
+    typeof window !== "undefined" &&
+    window.location.hostname !== "localhost" &&
+    window.location.hostname !== "127.0.0.1";
 
   useEffect(() => {
     if (!loading && !user) {
@@ -196,6 +201,13 @@ export function AppShell({
       {/* Main Content */}
       <main className="pb-24 lg:pb-10 lg:pl-64">
         <div className="mx-auto max-w-6xl space-y-5 px-4 py-5 sm:px-6 lg:px-8">
+          {isRemoteWithoutDb && (
+            <div className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-950">
+              {language === "my"
+                ? "⚠️ Vercel တွင် Cloud Database (Neon Postgres) မချိတ်ရသေးပါ — Vercel Project → Storage → Create Database → Neon (Free) ချိတ်ပြီး Redeploy လုပ်မှ အကောင့်အသစ်နှင့် ဖုန်း ၂ လုံးကြား QR ချိတ်ဆက်မှု အမြဲအလုပ်လုပ်ပါမည်။"
+                : "⚠️ Cloud Postgres database is not connected on Vercel yet. Open Vercel Project → Storage → Create Database → Neon (Free) and Redeploy so new accounts, QR pairing, and cross-device SOS persist permanently."}
+            </div>
+          )}
           <AboutWebsiteBar />
           {children}
         </div>

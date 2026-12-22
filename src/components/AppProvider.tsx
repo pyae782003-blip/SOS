@@ -41,6 +41,7 @@ interface AppContextValue {
   notifications: NotificationItem[];
   unreadCount: number;
   realtimeConnected: boolean;
+  storageMode: "postgres" | "sqlite_local";
   gpsTracking: boolean;
   gpsError: string | null;
   startGpsTracking: () => void;
@@ -74,6 +75,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [realtimeConnected, setRealtimeConnected] = useState(false);
+  const [storageMode, setStorageMode] = useState<"postgres" | "sqlite_local">("postgres");
 
   const [gpsTracking, setGpsTracking] = useState(false);
   const [gpsError, setGpsError] = useState<string | null>(null);
@@ -174,6 +176,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setUser(data.user || null);
       setSubscription(data.subscription || null);
       setSessions(data.sessions || []);
+      if (data.storage_mode === "postgres" || data.storage_mode === "sqlite_local") {
+        setStorageMode(data.storage_mode);
+      }
       if (data.user?.preferred_language) {
         setLanguageState(data.user.preferred_language);
         if (typeof window !== "undefined") {
@@ -516,6 +521,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         notifications,
         unreadCount,
         realtimeConnected,
+        storageMode,
         gpsTracking,
         gpsError,
         startGpsTracking,

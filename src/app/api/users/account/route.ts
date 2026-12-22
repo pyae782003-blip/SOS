@@ -24,14 +24,8 @@ export async function DELETE() {
     [now, auth.user.id, auth.user.id]
   );
 
-  await dbRun(
-    `UPDATE users
-     SET account_status = 'deleted', is_sharing_location = 0, updated_at = ?
-     WHERE id = ?`,
-    [now, auth.user.id]
-  );
-
   await logAuditEvent(auth.user.id, "user.account_deleted", auth.user.id);
+  await dbRun("DELETE FROM users WHERE id = ?", [auth.user.id]);
 
   const res = NextResponse.json({ message: "Account deleted and location data removed." });
   clearSessionCookie(res);
