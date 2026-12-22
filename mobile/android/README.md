@@ -1,6 +1,6 @@
 # NEARLY Safety – Android App (`mobile/android`)
 
-This native Android (Kotlin) app wraps the live NEARLY Netlify web platform (`https://shiny-cocada-bdc7f7.netlify.app`) **without changing any web functions**, while adding native Android safety capabilities:
+This native Android (Kotlin) app wraps the live NEARLY Vercel web platform (`https://sos-delta-three.vercel.app`) **without changing any web functions**, while adding native Android safety capabilities:
 
 - **Screen-Off / Background Volume-Up SOS**: Persistent Foreground Service (`NearlySafetyService`) using Android `MediaSessionCompat` + `VolumeProviderCompat` so holding or pressing **Volume Up 3 times within 2.5 seconds** triggers Emergency SOS directly to `/api/emergency/trigger` even when the screen is OFF or the app is in the background.
 - **In-App Volume-Up Hold SOS**: Holding **Volume Up for 1.5s** while the app is open also triggers Emergency SOS immediately.

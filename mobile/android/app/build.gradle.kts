@@ -11,12 +11,12 @@ android {
         applicationId = "app.nearly.safety"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.0.2"
 
         val configuredBaseUrl = (project.findProperty("NEARLY_BASE_URL") as String?)
             ?.takeIf { it.isNotBlank() }
-            ?: "https://shiny-cocada-bdc7f7.netlify.app"
+            ?: "https://sos-delta-three.vercel.app"
         buildConfigField("String", "NEARLY_BASE_URL", "\"$configuredBaseUrl\"")
     }
 
