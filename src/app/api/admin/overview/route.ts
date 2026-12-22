@@ -62,7 +62,7 @@ export async function GET() {
       failed_notifications: Number(failedNotifRow?.c || 0),
       total_revenue_usd: Number(revenueRow?.total || 0),
     },
-    database_engine: isPostgresMode() ? "Netlify Database (PostgreSQL)" : "Local SQLite",
+    database_engine: isPostgresMode() ? "Cloud PostgreSQL" : "Local SQLite",
     plan_breakdown: planBreakdown,
     recent_emergencies: recentEmergencies,
     audit_logs: auditLogs,

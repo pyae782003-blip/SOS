@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["node:sqlite", "@netlify/database"],
+  serverExternalPackages: ["node:sqlite", "pg", "@netlify/database"],
   webpack: (config, { isServer }) => {
     if (isServer) {
       const existing = config.externals || [];

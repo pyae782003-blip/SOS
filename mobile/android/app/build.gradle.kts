@@ -14,7 +14,10 @@ android {
         versionCode = 2
         versionName = "1.0.1"
 
-        buildConfigField("String", "NEARLY_BASE_URL", "\"https://shiny-cocada-bdc7f7.netlify.app\"")
+        val configuredBaseUrl = (project.findProperty("NEARLY_BASE_URL") as String?)
+            ?.takeIf { it.isNotBlank() }
+            ?: "https://shiny-cocada-bdc7f7.netlify.app"
+        buildConfigField("String", "NEARLY_BASE_URL", "\"$configuredBaseUrl\"")
     }
 
     buildTypes {

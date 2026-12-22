@@ -17,7 +17,13 @@ const globalForDb = globalThis as unknown as {
 };
 
 export function getPostgresUrl(): string | null {
-  return process.env.NETLIFY_DB_URL || process.env.DATABASE_URL || null;
+  return (
+    process.env.POSTGRES_URL ||
+    process.env.DATABASE_URL ||
+    process.env.POSTGRES_PRISMA_URL ||
+    process.env.NETLIFY_DB_URL ||
+    null
+  );
 }
 
 export function isPostgresMode(): boolean {
@@ -210,9 +216,21 @@ const SCHEMA_STATEMENTS = [
 async function getPgPool(): Promise<PoolLike> {
   if (!globalForDb.__nearlyPgPool) {
     const connStr = getPostgresUrl();
-    const { getDatabase } = await import("@netlify/database");
-    const database = getDatabase(connStr ? { connectionString: connStr } : undefined);
-    globalForDb.__nearlyPgPool = database.pool as unknown as PoolLike;
+    if (!connStr) {
+      throw new Error("PostgreSQL connection string is not configured.");
+    }
+    const isLocalHost =
+      connStr.includes("localhost") ||
+      connStr.includes("127.0.0.1") ||
+      connStr.includes("sslmode=disable");
+    const { Pool } = await import("pg");
+    globalForDb.__nearlyPgPool = new Pool({
+      connectionString: connStr,
+      max: 5,
+      idleTimeoutMillis: 20_000,
+      connectionTimeoutMillis: 10_000,
+      ssl: isLocalHost ? undefined : { rejectUnauthorized: false },
+    }) as unknown as PoolLike;
   }
   return globalForDb.__nearlyPgPool;
 }

@@ -7,6 +7,11 @@ on:
       - "mobile/android/**"
       - ".github/workflows/build-android-apk.yml"
   workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Optional live website URL (e.g. https://your-app.vercel.app)"
+        required: false
+        default: ""
 
 jobs:
   build-apk:
@@ -29,7 +34,14 @@ jobs:
 
       - name: Build Debug APK
         working-directory: mobile/android
-        run: gradle assembleDebug --no-daemon
+        env:
+          INPUT_BASE_URL: ${{ github.event.inputs.base_url }}
+        run: |
+          if [ -n "$INPUT_BASE_URL" ]; then
+            gradle assembleDebug --no-daemon -PNEARLY_BASE_URL="$INPUT_BASE_URL"
+          else
+            gradle assembleDebug --no-daemon
+          fi
 
       - name: Prepare APK artifact
         run: |
