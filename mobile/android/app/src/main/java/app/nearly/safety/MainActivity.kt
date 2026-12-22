@@ -228,7 +228,13 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        CookieManager.getInstance().flush()
         syncNotificationStateToWeb()
+    }
+
+    override fun onPause() {
+        CookieManager.getInstance().flush()
+        super.onPause()
     }
 
     override fun onNewIntent(intent: Intent) {
