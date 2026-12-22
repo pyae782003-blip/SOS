@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { dbAll, dbGet } from "@/lib/db";
+import { dbAll, dbGet, isPostgresMode } from "@/lib/db";
 import type { SubscriptionView } from "@/lib/types";
 
 export async function GET() {
+  const storageMode = isPostgresMode() ? "postgres" : "sqlite_local";
   const user = await getCurrentUser();
   if (!user) {
-    return NextResponse.json({ user: null }, { status: 200 });
+    return NextResponse.json({ user: null, storage_mode: storageMode }, { status: 200 });
   }
 
   const [subscription, sessions, devices] = await Promise.all([
@@ -32,5 +33,6 @@ export async function GET() {
     subscription: subscription ?? null,
     sessions,
     devices,
+    storage_mode: storageMode,
   });
 }

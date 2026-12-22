@@ -1,11 +1,42 @@
+import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { dbGet, dbRun } from "./db";
+import { dbGet, dbRun, isPostgresMode } from "./db";
 import { generateId, generateSessionToken, sha256 } from "./crypto";
 import type { PublicUser } from "./types";
 
 export const SESSION_COOKIE_NAME = "nearly_session";
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 14; // 14 days
+
+function getSessionSecret(): string {
+  return process.env.NEARLY_SESSION_SECRET || "nearly-default-hmac-session-secret-v1";
+}
+
+function signSessionToken(rawRandom: string, userId: string, expMs: number): string {
+  const payload = `${rawRandom}.${userId}.${expMs}`;
+  const sig = crypto
+    .createHmac("sha256", getSessionSecret())
+    .update(payload)
+    .digest("hex")
+    .slice(0, 32);
+  return `${payload}.${sig}`;
+}
+
+function verifySignedToken(token: string): { userId: string; expMs: number } | null {
+  const parts = token.split(".");
+  if (parts.length !== 4) return null;
+  const [rawRandom, userId, expStr, sig] = parts;
+  const expMs = Number(expStr);
+  if (!Number.isFinite(expMs) || expMs < Date.now()) return null;
+  const expected = crypto
+    .createHmac("sha256", getSessionSecret())
+    .update(`${rawRandom}.${userId}.${expStr}`)
+    .digest("hex")
+    .slice(0, 32);
+  if (sig.length !== expected.length) return null;
+  if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+  return { userId, expMs };
+}
 
 export interface DbUserRow {
   id: string;
@@ -50,10 +81,11 @@ export async function createSession(
   deviceLabel = "Web Browser",
   ipAddress: string | null = null
 ): Promise<{ token: string; expiresAt: string; sessionId: string }> {
-  const token = generateSessionToken();
-  const tokenHash = sha256(token);
   const now = new Date();
-  const expiresAt = new Date(now.getTime() + SESSION_TTL_MS).toISOString();
+  const expMs = now.getTime() + SESSION_TTL_MS;
+  const token = signSessionToken(generateSessionToken(), userId, expMs);
+  const tokenHash = sha256(token);
+  const expiresAt = new Date(expMs).toISOString();
   const sessionId = generateId();
 
   await dbRun(
@@ -108,7 +140,20 @@ export async function getCurrentUser(): Promise<PublicUser | null> {
     [tokenHash]
   );
 
-  if (!row) return null;
+  if (!row) {
+    // Resilient fallback when running without shared Postgres (ephemeral serverless /tmp SQLite)
+    if (!isPostgresMode()) {
+      const verified = verifySignedToken(token);
+      if (verified) {
+        const userRow = await dbGet<DbUserRow>(
+          "SELECT * FROM users WHERE id = ? AND account_status = 'active'",
+          [verified.userId]
+        );
+        if (userRow) return mapUserRow(userRow);
+      }
+    }
+    return null;
+  }
   if (Date.parse(row.expires_at) < Date.now() || row.account_status !== "active") {
     await dbRun("DELETE FROM sessions WHERE id = ?", [row.session_id]);
     return null;

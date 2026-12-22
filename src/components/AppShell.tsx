@@ -178,6 +178,18 @@ export function AppShell({
           >
             <Settings className="h-4 w-4" />
           </Link>
+          <button
+            type="button"
+            onClick={async () => {
+              await logout();
+              router.push("/auth/login");
+            }}
+            className="rounded-lg border border-rose-200 bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
+            aria-label={t.nav.logout}
+            title={t.nav.logout}
+          >
+            <LogOut className="h-4 w-4" />
+          </button>
         </div>
       </header>
 

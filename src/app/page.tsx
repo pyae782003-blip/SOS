@@ -71,12 +71,12 @@ export default function LandingPage() {
             </div>
           </Link>
 
-          <div className="flex items-center gap-2.5">
-            <LanguageToggle />
+          <div className="flex items-center gap-2">
+            <LanguageToggle compact />
             {user ? (
               <Link
                 href="/dashboard"
-                className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-teal-800"
+                className="rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-teal-800 sm:text-sm"
               >
                 {t.landing.ctaDashboard}
               </Link>
@@ -84,13 +84,13 @@ export default function LandingPage() {
               <>
                 <Link
                   href="/auth/login"
-                  className="hidden rounded-xl px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 sm:inline-block"
+                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 sm:px-3.5 sm:text-sm"
                 >
                   {t.nav.login}
                 </Link>
                 <Link
                   href="/auth/register"
-                  className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-teal-800"
+                  className="rounded-xl bg-teal-700 px-3 py-2 text-xs font-semibold text-white shadow-xs hover:bg-teal-800 sm:px-4 sm:text-sm"
                 >
                   {t.nav.register}
                 </Link>
@@ -128,6 +128,14 @@ export default function LandingPage() {
                 {user ? t.landing.ctaDashboard : t.landing.ctaPrimary}
                 <ArrowRight className="h-4 w-4" />
               </Link>
+              {!user && (
+                <Link
+                  href="/auth/login"
+                  className="inline-flex items-center gap-2 rounded-xl border border-teal-300/40 bg-teal-500/15 px-5 py-3.5 text-sm font-bold text-white hover:bg-teal-500/25"
+                >
+                  {t.nav.login}
+                </Link>
+              )}
               <button
                 type="button"
                 onClick={() => quickDemoLogin("aung@nearly.app", "Nearly123!")}

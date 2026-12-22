@@ -72,35 +72,53 @@ function ConnectionsContent() {
   const handleGenerateInvite = async () => {
     setGenerating(true);
     setStatusMsg(null);
-    const res = await fetch("/api/connections/invite", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ invitation_type: "qr", ttl_minutes: 15 }),
-    });
-    const data = await res.json();
-    if (res.ok) {
-      setInvite(data);
-    } else {
-      setStatusMsg({ type: "err", text: data.error || "Could not generate invite." });
+    try {
+      const res = await fetch("/api/connections/invite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ invitation_type: "qr", ttl_minutes: 15 }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.code) {
+        setInvite(data);
+      } else {
+        setStatusMsg({
+          type: "err",
+          text:
+            data.error ||
+            (res.status === 401
+              ? language === "my"
+                ? "အကောင့် Session ပြတ်သွားပါသည်။ ကျေးဇူးပြု၍ အကောင့်ပြန်ဝင်ပါ (Vercel တွင် Neon Postgres ချိတ်ထားရန် လိုအပ်ပါသည်)။"
+                : "Session expired. Please sign in again (ensure Postgres is connected in Vercel Storage)."
+              : "Could not generate invite."),
+        });
+      }
+    } catch {
+      setStatusMsg({ type: "err", text: "Network error while generating invite." });
+    } finally {
+      setGenerating(false);
     }
-    setGenerating(false);
   };
 
   const handleRedeemCode = async (e: React.FormEvent) => {
     e.preventDefault();
     setStatusMsg(null);
-    const res = await fetch("/api/connections/pair", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ invitation_code: codeInput }),
-    });
-    const data = await res.json();
-    if (res.ok) {
-      setCodeInput("");
-      setStatusMsg({ type: "ok", text: data.message });
-      await refreshData();
-    } else {
-      setStatusMsg({ type: "err", text: data.error || "Pairing failed." });
+    try {
+      const res = await fetch("/api/connections/pair", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ invitation_code: codeInput }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setCodeInput("");
+        setStatusMsg({ type: "ok", text: data.message });
+        await refreshData();
+      } else {
+        setStatusMsg({ type: "err", text: data.error || "Pairing failed." });
+      }
+    } catch {
+      setStatusMsg({ type: "err", text: "Network error while sending pairing request." });
     }
   };
 
